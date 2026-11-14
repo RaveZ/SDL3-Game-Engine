@@ -1,6 +1,8 @@
 ﻿cmake_minimum_required(VERSION 3.8)
 project("SDL_Game" C CXX)
 
+
+
 find_package(SDL3 REQUIRED)
 find_package(SDL3_image REQUIRED)
 find_package(SDL3_mixer REQUIRED)
@@ -86,9 +88,21 @@ add_custom_target(${TARGET_NAME}_${SHADER_NAME}_Shader DEPENDS ${OUTPUT_FILE})
 add_dependencies(${TARGET_NAME} ${TARGET_NAME}_${SHADER_NAME}_Shader)
 endfunction()
 
-# Add this after your add_executable(SDL_Game ...) block
+
 add_hlsl_shader(SDL_Game "${CMAKE_SOURCE_DIR}/shaders/vertex.hlsl" "main" "vs_6_0")
 add_hlsl_shader(SDL_Game "${CMAKE_SOURCE_DIR}/shaders/pixel.hlsl" "main" "ps_6_0")
+
+# Copy SDL DLLs to the executable directory after building
+if(WIN32)
+    add_custom_command(TARGET SDL_Game POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "C:/ALPHA/SDL/SDKs/SDL3-3.4.14/lib/x64/SDL3.dll"
+            "C:/ALPHA/SDL/SDKs/SDL3_image-3.4.6/lib/x64/SDL3_image.dll"
+            "C:/ALPHA/SDL/SDKs/SDL3_mixer-3.2.4/lib/x64/SDL3_mixer.dll"
+            $<TARGET_FILE_DIR:SDL_Game>
+        COMMENT "Copying SDL DLLs to output directory"
+    )
+endif()
 
 # --- Asset handling ---
 add_custom_command(TARGET SDL_Game POST_BUILD
