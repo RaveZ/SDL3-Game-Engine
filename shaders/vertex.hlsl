@@ -1,7 +1,10 @@
+
+StructuredBuffer<float4x4> cameraMatrix : register(t0);
+
 struct VSInput
 {
-    float3 position : POSITION;
-    float2 uv : TEXCOORD0;
+    float3 position : TEXCOORD0;
+    float2 uv : TEXCOORD1;
 };
 
 struct VSOutput
@@ -13,7 +16,8 @@ struct VSOutput
 VSOutput main(VSInput input)
 {
     VSOutput output;
-    output.position = float4(input.position, 1.0f);
+    float4x4 mvp = cameraMatrix[0];
+    output.position = mul(mvp, float4(input.position, 1.0f));
     output.uv = input.uv;
     return output;
 }

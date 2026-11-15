@@ -41,7 +41,7 @@ void Resources::load(SDLState& state)
 	enemyAnims[ANIM_ENEMY_DIE] = Animation(18, 2.0f);*/
 
 	//load textures
-	texIdle = loadTexture(state.renderer, "data/idle.png");
+	/*texIdle = loadTexture(state.renderer, "data/idle.png");
 	texRun = loadTexture(state.renderer, "data/run.png");
 	texSlide = loadTexture(state.renderer, "data/slide.png");
 	texBrick = loadTexture(state.renderer, "data/tiles/brick.png");
@@ -59,7 +59,7 @@ void Resources::load(SDLState& state)
 	texSlideShoot = loadTexture(state.renderer, "data/slide_shoot.png");
 	texEnemy = loadTexture(state.renderer, "data/enemy.png");
 	texEnemyHit = loadTexture(state.renderer, "data/enemy_hit.png");
-	texEnemyDie = loadTexture(state.renderer, "data/enemy_die.png");
+	texEnemyDie = loadTexture(state.renderer, "data/enemy_die.png");*/
 
 	//load audio
 	audioShoot = loadAudio(state.mixer, "data/audio/shoot.wav");

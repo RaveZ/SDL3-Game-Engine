@@ -50,20 +50,13 @@ bool Application::Initialize()
         cleanup();
         initSuccess = false;
     }
+    SDL_SetWindowRelativeMouseMode(state.window, true);
 
-    //create the renderer
-    state.renderer = SDL_CreateRenderer(state.window, nullptr);
-    if (!state.renderer)
-    {
-        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Error", "Error creating renderer", state.window);
+    if (!state.renderer.Init(state.window)) {
+        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Error", "Error initializing 3D Renderer", nullptr);
         cleanup();
         initSuccess = false;
     }
-    SDL_SetRenderVSync(state.renderer, true);
-
-
-    //configure presentation
-    SDL_SetRenderLogicalPresentation(state.renderer, state.logW, state.logH, SDL_LOGICAL_PRESENTATION_LETTERBOX);
 
     //create mixer device
     MIX_Init();
@@ -158,7 +151,7 @@ int Application::run()
 
     //setup game data
     gs = GameState(state);
-    createTiles();
+    //createTiles();
     uint64_t prevTime = SDL_GetTicks();
 
 
@@ -204,8 +197,22 @@ int Application::run()
                         state.fullscreen = !state.fullscreen;
                         SDL_SetWindowFullscreen(state.window, state.fullscreen);
                     }
+                    if (event.key.scancode == SDL_SCANCODE_ESCAPE)
+                    {
+                        SDL_SetWindowRelativeMouseMode(state.window, false);
+                    }
                     break;
                 }
+                case SDL_EVENT_MOUSE_BUTTON_DOWN:
+                {
+                    // If left click, lock the mouse to the window
+                    if (event.button.button == SDL_BUTTON_LEFT && SDL_GetWindowRelativeMouseMode(state.window) == false)
+                    {
+                        SDL_SetWindowRelativeMouseMode(state.window, true);
+                    }
+                    break;
+                }
+
             }
             
         }
@@ -220,33 +227,65 @@ int Application::run()
     return 0;
 
 }
-
 void Application::update(float deltaTime)
-{ 
-    //perform drawing commands
-    SDL_SetRenderDrawColor(state.renderer, 50, 50, 50, 1);
-    SDL_RenderClear(state.renderer);
-
-    //draw background images
-    SDL_RenderTexture(state.renderer, res.texBg1, nullptr, nullptr);
-    /*drawParalaxBackground(state.renderer, res.texBg4, 0, gs.bg2Scroll, 0.075f, deltaTime);
-    drawParalaxBackground(state.renderer, res.texBg3, 0, gs.bg2Scroll, 0.15f, deltaTime);
-    drawParalaxBackground(state.renderer, res.texBg2, 0, gs.bg2Scroll, 0.3f, deltaTime);*/
-
-
-    //update systems
-    inputSystem->Update(player, res, state.keys, deltaTime);
+{
+    // inputSystem->Update(player, res, state.keys, deltaTime);
     movementSystem->Update(deltaTime);
-    enemyAISystem->Update(player, deltaTime);
-    animationStateSystem->Update(res, deltaTime);
-    animationSystem->Update(deltaTime);
-    lifetimeSystem->Update(deltaTime);
+    // enemyAISystem->Update(player, deltaTime);
+    // animationStateSystem->Update(res, deltaTime);
+    // animationSystem->Update(deltaTime);
+    // lifetimeSystem->Update(deltaTime);
 
-    renderSystem->Update(gs, player,state.renderer,deltaTime);
-    collisionSystem->Update(gs, state.renderer, deltaTime);
+    // --- 1. Camera Movement ---
+    float cameraSpeed = 5.0f * deltaTime;
 
-    //swap buffer and present
-    SDL_RenderPresent(state.renderer);
+    // Forward / Backward
+    if (state.keys[SDL_SCANCODE_W]) cameraPos += cameraSpeed * cameraFront;
+    if (state.keys[SDL_SCANCODE_S]) cameraPos -= cameraSpeed * cameraFront;
+
+    // Left / Right (strafe)
+    if (state.keys[SDL_SCANCODE_A]) cameraPos -= glm::normalize(glm::cross(cameraFront, cameraUp)) * cameraSpeed;
+    if (state.keys[SDL_SCANCODE_D]) cameraPos += glm::normalize(glm::cross(cameraFront, cameraUp)) * cameraSpeed;
+
+    // Up / Down (World Y axis)
+    if (state.keys[SDL_SCANCODE_E]) cameraPos += cameraUp * cameraSpeed;
+    if (state.keys[SDL_SCANCODE_Q]) cameraPos -= cameraUp * cameraSpeed;
+
+    // --- 2. Mouse Look ---
+    float mouseX, mouseY;
+    SDL_GetRelativeMouseState(&mouseX, &mouseY);
+
+    float sensitivity = 0.1f;
+    cameraYaw += mouseX * sensitivity;
+    cameraPitch -= mouseY * sensitivity;
+
+    // Clamp pitch so you can't flip upside down
+    if (cameraPitch > 89.0f) cameraPitch = 89.0f;
+    if (cameraPitch < -89.0f) cameraPitch = -89.0f;
+
+    // Calculate the new camera direction
+    glm::vec3 front;
+    front.x = cos(glm::radians(cameraYaw)) * cos(glm::radians(cameraPitch));
+    front.y = sin(glm::radians(cameraPitch));
+    front.z = sin(glm::radians(cameraYaw)) * cos(glm::radians(cameraPitch));
+    cameraFront = glm::normalize(front);
+
+    // --- 3. Camera Matrices ---
+    glm::mat4 view = glm::lookAt(cameraPos, cameraPos + cameraFront, cameraUp);
+    glm::mat4 proj = glm::perspective(glm::radians(45.0f), 1200.0f / 700.0f, 0.1f, 100.0f);
+
+    state.renderer.UpdateCamera(view, proj);
+
+    // --- 4. Render ---
+    SDL_GPUCommandBuffer* cmd = SDL_AcquireGPUCommandBuffer(state.renderer.device);
+    SDL_GPUTexture* swapchainTexture = nullptr;
+    SDL_AcquireGPUSwapchainTexture(cmd, state.window, &swapchainTexture, nullptr, nullptr);
+
+    if (swapchainTexture) {
+        state.renderer.Draw(cmd, swapchainTexture);
+    }
+
+    SDL_SubmitGPUCommandBuffer(cmd);
 }
 
 
@@ -254,7 +293,8 @@ void Application::update(float deltaTime)
 
 void Application::cleanup()
 {
-    SDL_DestroyRenderer(state.renderer);
+    state.renderer.Cleanup();
+
     SDL_DestroyWindow(state.window);
     SDL_Quit();
 }
