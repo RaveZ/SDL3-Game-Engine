@@ -6,11 +6,9 @@ struct PSInput
 
 float4 main(PSInput input) : SV_Target
 {
+    // Fake a circular spotlight for now
     float2 center = float2(0.5f, 0.5f);
     float dist = distance(input.uv, center);
-    
     float light = saturate(1.0f - dist * 2.0f);
-    
-    float3 baseColor = float3(1.0f, 0.5f, 0.2f); // Orange
-    return float4(baseColor * (light + 0.2f), 1.0f); 
+    return float4(0.5f, 0.25f, 0.1f, 1.0f) * (light + 0.3f);
 }

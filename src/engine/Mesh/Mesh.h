@@ -8,13 +8,15 @@ struct Vertex {
     glm::vec2 uv;
 };
 
-struct SphereMesh {
+struct ModelData {
     std::vector<Vertex> vertices;
     std::vector<uint32_t> indices;
+};
 
-    void Create(float radius, int segments, int rings) {
-        vertices.clear();
-        indices.clear();
+class SphereMesh {
+public:
+    static ModelData Create(float radius, int segments, int rings) {
+        ModelData mesh;
 
         for (int y = 0; y <= rings; ++y) {
             for (int x = 0; x <= segments; ++x) {
@@ -28,7 +30,7 @@ struct SphereMesh {
                 Vertex v;
                 v.position = glm::vec3(xPos, yPos, zPos) * radius;
                 v.uv = glm::vec2(xSegment, ySegment);
-                vertices.push_back(v);
+                mesh.vertices.push_back(v);
             }
         }
 
@@ -39,14 +41,16 @@ struct SphereMesh {
                 uint32_t bottomLeft = (y + 1) * (segments + 1) + x;
                 uint32_t bottomRight = bottomLeft + 1;
 
-                indices.push_back(topLeft);
-                indices.push_back(bottomLeft);
-                indices.push_back(topRight);
+                mesh.indices.push_back(topLeft);
+                mesh.indices.push_back(bottomLeft);
+                mesh.indices.push_back(topRight);
 
-                indices.push_back(topRight);
-                indices.push_back(bottomLeft);
-                indices.push_back(bottomRight);
+                mesh.indices.push_back(topRight);
+                mesh.indices.push_back(bottomLeft);
+                mesh.indices.push_back(bottomRight);
             }
         }
+
+        return mesh;
     }
 };

@@ -1,4 +1,5 @@
 #include "application.h"
+#include "engine/Mesh/ModelLoader.h"
 #include "engine/Components/CollisionComponent.h"
 #include "engine/Components/RenderComponent.h"
 #include "engine/Components/TransformComponent.h"
@@ -56,6 +57,14 @@ bool Application::Initialize()
         SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Error", "Error initializing 3D Renderer", nullptr);
         cleanup();
         initSuccess = false;
+    }
+
+    //ModelData myMesh = SphereMesh::Create(1.0f, 32, 32);
+
+    ModelData myMesh = MeshLoader::LoadModel("data/Mesh/Chair/Chair.fbx");
+
+    if (!myMesh.vertices.empty()) {
+        state.renderer.LoadMeshToGPU(myMesh);
     }
 
     //create mixer device
@@ -155,13 +164,6 @@ int Application::run()
     uint64_t prevTime = SDL_GetTicks();
 
 
-    //play main music
-    MIX_Track* track = MIX_CreateTrack(state.mixer);
-    MIX_SetTrackAudio(track, res.musicMain);
-    MIX_SetTrackGain(track, 0.33f);
-    SDL_PropertiesID props = SDL_CreateProperties();
-    SDL_SetNumberProperty(props, MIX_PROP_PLAY_LOOPS_NUMBER, -1);
-    MIX_PlayTrack(track, props);
 
     //start the game loop
     bool running = true;
@@ -272,9 +274,11 @@ void Application::update(float deltaTime)
 
     // --- 3. Camera Matrices ---
     glm::mat4 view = glm::lookAt(cameraPos, cameraPos + cameraFront, cameraUp);
-    glm::mat4 proj = glm::perspective(glm::radians(45.0f), 1200.0f / 700.0f, 0.1f, 100.0f);
-
-    state.renderer.UpdateCamera(view, proj);
+    glm::mat4 proj = glm::perspective(glm::radians(45.0f), static_cast<float>(SCREEN_WIDTH) / static_cast<float>(SCREEN_HEIGHT), 0.1f, 100.0f);
+    
+    bool bViewportFocused = SDL_GetWindowRelativeMouseMode(state.window);
+    
+    if(bViewportFocused) state.renderer.UpdateCamera(view, proj);
 
     // --- 4. Render ---
     SDL_GPUCommandBuffer* cmd = SDL_AcquireGPUCommandBuffer(state.renderer.device);

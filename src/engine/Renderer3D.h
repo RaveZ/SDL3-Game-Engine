@@ -4,7 +4,7 @@
 #include <string>
 #include <fstream>
 #include <cstring>
-#include "Mesh/Mesh.h"
+#include "Mesh/Mesh.h" // Contains Vertex and ModelData
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 
@@ -31,14 +31,15 @@ public:
         SDL_GPUBufferCreateInfo camBufInfo = { .usage = SDL_GPU_BUFFERUSAGE_GRAPHICS_STORAGE_READ, .size = sizeof(glm::mat4) };
         cameraBuffer = SDL_CreateGPUBuffer(device, &camBufInfo);
 
-        SphereMesh sphere;
-        sphere.Create(1.0f, 32, 32);
-        indexCount = static_cast<uint32_t>(sphere.indices.size());
-
-        UploadMeshData(sphere);
         CreatePipeline("shaders/vertex.dxil", "shaders/pixel.dxil");
 
         return true;
+    }
+
+    // Call this to send any ModelData (from Assimp or from code) to the GPU
+    void LoadMeshToGPU(const ModelData& mesh) {
+        indexCount = static_cast<uint32_t>(mesh.indices.size());
+        UploadMeshData(mesh);
     }
 
     void UpdateCamera(const glm::mat4& view, const glm::mat4& proj) {
@@ -64,6 +65,9 @@ public:
     }
 
     void Draw(SDL_GPUCommandBuffer* cmd, SDL_GPUTexture* swapchainTexture) {
+        // If we haven't loaded a mesh yet, don't try to draw
+        if (indexCount == 0) return;
+
         SDL_GPUColorTargetInfo colorTargetInfo = {};
         colorTargetInfo.texture = swapchainTexture;
         colorTargetInfo.clear_color = SDL_FColor{ 0.1f, 0.1f, 0.1f, 1.0f };
@@ -74,8 +78,6 @@ public:
 
         SDL_BindGPUGraphicsPipeline(renderPass, pipeline);
 
-        // BIND CAMERA MATRIX TO SLOT 0
-        // We pass an array of raw pointers, not SDL_GPUBufferBinding!
         SDL_GPUBuffer* camBuffers[1] = { cameraBuffer };
         SDL_BindGPUVertexStorageBuffers(renderPass, 0, camBuffers, 1);
 
@@ -178,9 +180,13 @@ private:
         SDL_ReleaseGPUShader(device, fShader);
     }
 
-    void UploadMeshData(const SphereMesh& mesh) {
+    void UploadMeshData(const ModelData& mesh) {
         uint32_t vSize = static_cast<uint32_t>(mesh.vertices.size() * sizeof(Vertex));
         uint32_t iSize = static_cast<uint32_t>(mesh.indices.size() * sizeof(uint32_t));
+
+        // Clean up previous buffers if they exist
+        if (vertexBuffer) SDL_ReleaseGPUBuffer(device, vertexBuffer);
+        if (indexBuffer) SDL_ReleaseGPUBuffer(device, indexBuffer);
 
         SDL_GPUBufferCreateInfo vBufInfo = { .usage = SDL_GPU_BUFFERUSAGE_VERTEX, .size = vSize };
         vertexBuffer = SDL_CreateGPUBuffer(device, &vBufInfo);
