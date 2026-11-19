@@ -19,5 +19,6 @@ void RenderSystem::Update(Renderer3D& renderer, SDL_GPUCommandBuffer* cmd, SDL_G
         renderer.DrawMesh(renderPass, renderComp.mesh, renderComp.texture, transformComp);
     }
 
+
     renderer.EndFrame(renderPass);
 }

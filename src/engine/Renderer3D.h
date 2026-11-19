@@ -245,10 +245,20 @@ private:
         fragInfo.entrypoint = "main";
         fragInfo.format = SDL_GPU_SHADERFORMAT_DXIL;
         fragInfo.stage = SDL_GPU_SHADERSTAGE_FRAGMENT;
+
         fragInfo.num_samplers = 1;
-        fragInfo.num_storage_textures = 1; // CRITICAL FIX
+        fragInfo.num_storage_textures = 0;
+        fragInfo.num_storage_buffers = 0;
         fragInfo.num_uniform_buffers = 0;
+
         SDL_GPUShader* fShader = SDL_CreateGPUShader(device, &fragInfo);
+
+        if (!fShader)
+        {
+            SDL_Log("Failed to create fragment shader: %s", SDL_GetError());
+            SDL_ReleaseGPUShader(device, vShader);
+            return;
+        }
 
         SDL_GPUVertexBufferDescription vertexBufferDesc = {};
         vertexBufferDesc.slot = 0;
