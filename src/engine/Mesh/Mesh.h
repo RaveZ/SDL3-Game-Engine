@@ -11,6 +11,10 @@ struct Vertex {
 struct ModelData {
     std::vector<Vertex> vertices;
     std::vector<uint32_t> indices;
+
+    SDL_GPUBuffer* vertexBuffer = nullptr;
+    SDL_GPUBuffer* indexBuffer = nullptr;
+    uint32_t indexCount = 0;
 };
 
 class SphereMesh {

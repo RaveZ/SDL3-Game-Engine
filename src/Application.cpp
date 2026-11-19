@@ -59,13 +59,7 @@ bool Application::Initialize()
         initSuccess = false;
     }
 
-    //ModelData myMesh = SphereMesh::Create(1.0f, 32, 32);
-
-    ModelData myMesh = MeshLoader::LoadModel("data/Mesh/Chair/Chair.fbx");
-
-    if (!myMesh.vertices.empty()) {
-        state.renderer.LoadMeshToGPU(myMesh);
-    }
+    
 
     //create mixer device
     MIX_Init();
@@ -98,7 +92,6 @@ bool Application::Initialize()
     collisionSystem = gCoordinator.RegisterSystem<CollisionSystem>();
     inputSystem = gCoordinator.RegisterSystem<InputSystem>();
     animationSystem = gCoordinator.RegisterSystem<AnimationSystem>();
-    animationStateSystem = gCoordinator.RegisterSystem<AnimationStateSystem>();
     lifetimeSystem = gCoordinator.RegisterSystem<LifetimeSystem>();
 
     enemyAISystem = gCoordinator.RegisterSystem<EnemyAISystem>();
@@ -134,12 +127,6 @@ bool Application::Initialize()
     animationSig.set(gCoordinator.GetComponentType<AnimationComponent>());
     gCoordinator.SetSystemSignature<AnimationSystem>(animationSig);
 
-    Signature animStateSig;
-    animStateSig.set(gCoordinator.GetComponentType<AnimationComponent>());
-    animStateSig.set(gCoordinator.GetComponentType<RenderComponent>());
-    animStateSig.set(gCoordinator.GetComponentType<TagComponent>());
-    gCoordinator.SetSystemSignature<AnimationStateSystem>(animStateSig);
-
     Signature lifetimeSig;
     lifetimeSig.set(gCoordinator.GetComponentType<LifetimeComponent>());
     gCoordinator.SetSystemSignature<LifetimeSystem>(lifetimeSig);
@@ -160,7 +147,7 @@ int Application::run()
 
     //setup game data
     gs = GameState(state);
-    //createTiles();
+    createTiles();
     uint64_t prevTime = SDL_GetTicks();
 
 
@@ -281,12 +268,13 @@ void Application::update(float deltaTime)
     if(bViewportFocused) state.renderer.UpdateCamera(view, proj);
 
     // --- 4. Render ---
-    SDL_GPUCommandBuffer* cmd = SDL_AcquireGPUCommandBuffer(state.renderer.device);
+     SDL_GPUCommandBuffer* cmd = SDL_AcquireGPUCommandBuffer(state.renderer.device);
     SDL_GPUTexture* swapchainTexture = nullptr;
     SDL_AcquireGPUSwapchainTexture(cmd, state.window, &swapchainTexture, nullptr, nullptr);
 
     if (swapchainTexture) {
-        state.renderer.Draw(cmd, swapchainTexture);
+        // Let the RenderSystem handle the loop!
+        renderSystem->Update(state.renderer, cmd, swapchainTexture, deltaTime);
     }
 
     SDL_SubmitGPUCommandBuffer(cmd);
@@ -306,136 +294,152 @@ void Application::cleanup()
 
 void Application::createTiles()
 {
-    /*
- *   1 - Ground
- *   2 - Panel
- *   3 - Enemy
- *   4 - Player
- *   5 - Grass
- *   6 - Brick
- */
-    short map[MAP_ROWS][MAP_COLS] = {
-        0, 0, 0, 0, 0, 0, 2, 2, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 2, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-        0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 2, 2, 2, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-        0, 0, 0, 0, 0, 3, 2, 3, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 2, 2, 2, 0, 0, 0, 0, 0, 0, 3, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 2, 2, 0, 0, 0, 0, 3, 2, 0, 0, 2, 2, 2, 2, 0, 0, 0, 0, 0, 0, 2, 2, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-        0, 0, 0, 2, 0, 2, 2, 2, 2, 0, 0, 0, 0, 4, 0, 0, 0, 0, 3, 2, 2, 2, 2, 2, 2, 2, 0, 0, 3, 2, 0, 2, 2, 0, 0, 3, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 2, 2, 2, 2, 2, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-        1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
-    };
+    Entity chair = gCoordinator.CreateEntity();
 
-    short foreground[MAP_ROWS][MAP_COLS] = {
-        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-        0, 0, 0, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    };
+    TransformComponent chairTransform;
+    // chairTransform.position = glm::vec3(0.0f, 0.0f, 0.0f); 
+    gCoordinator.AddComponent(chair, chairTransform);
 
-    short background[MAP_ROWS][MAP_COLS] = {
-        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-        0, 0, 0, 0, 0, 0, 6, 6, 6, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-        0, 0, 0, 0, 0, 0, 0, 6, 6, 6, 0, 0, 0, 0, 0, 0, 6, 6, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-        0, 0, 6, 0, 0, 0, 0, 0, 0, 6, 0, 0, 0, 0, 0, 0, 0, 6, 6, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    };
+    RenderComponent chairRender;
+    chairRender.mesh = &res.chairMesh;    
+    chairRender.texture = res.chairTexture;
 
+    gCoordinator.AddComponent(chair, chairRender);
 
-    const auto loadMap = [this](short layer[MAP_ROWS][MAP_COLS])
-        {
-            for (int r = 0; r < MAP_ROWS; r++)
-            {
-                for (int c = 0; c < MAP_COLS; c++)
-                {
-					float posX = static_cast<float>(c * TILE_SIZE);
-					float posY = static_cast<float>(state.logH - (MAP_ROWS - r) * TILE_SIZE);
-                    switch (layer[r][c])
-                    {
-                    case 1: //ground
-                    {
-                        Entity e = gCoordinator.CreateEntity();
-                        gCoordinator.AddComponent(e, TransformComponent(posX, posY));
-                        gCoordinator.AddComponent(e, CollisionComponent(SDL_FRect{ .x = 0, .y = 0, .w = 32, .h = 32 }));
-                        gCoordinator.AddComponent(e, RenderComponent(res.texGround, RenderLayer::LEVEL));
-                        gCoordinator.AddComponent(e, TagComponent(EntityTag::Level));
-                        break;
-                    }
-                    case 2: //panel
-                    {
-                        Entity e = gCoordinator.CreateEntity();
-                        gCoordinator.AddComponent(e, TransformComponent(posX, posY));
-                        gCoordinator.AddComponent(e, CollisionComponent(SDL_FRect{ .x = 0, .y = 0, .w = 32, .h = 32 }));
-                        gCoordinator.AddComponent(e, RenderComponent(res.texPanel, RenderLayer::LEVEL));
-                        gCoordinator.AddComponent(e, TagComponent(EntityTag::Level));
-                        break;
-                    }
-                    case 3: //enemy
-                    {
-                        Entity e = gCoordinator.CreateEntity();
-
-                        gCoordinator.AddComponent(e, TransformComponent(posX, posY));
-                        gCoordinator.AddComponent(e, CollisionComponent(SDL_FRect{ .x = 10, .y = 4, .w = 12, .h = 28 }));
-
-                        PhysicsComponent enemyPhysics;
-                        enemyPhysics.maxSpeedX = 15.0f;
-                        enemyPhysics.useGravity = true;
-                        gCoordinator.AddComponent(e, enemyPhysics);
-
-                        gCoordinator.AddComponent(e, RenderComponent(res.texEnemy, RenderLayer::CHARACTER));
-
-                        gCoordinator.AddComponent(e, TagComponent(EntityTag::Enemy));
-
-                        AnimationComponent enemyAnim;
-                        enemyAnim.texture = res.texEnemy;
-                        enemyAnim.frameCount = 8;
-                        enemyAnim.totalDuration = 1.0f;
-                        enemyAnim.isLooping = true;
-                        gCoordinator.AddComponent(e, enemyAnim);
-
-                        gCoordinator.AddComponent(e, HealthComponent(50, 50));
-                        break;
-                    }
-                    case 4: //player
-                    {
-                        player = gCoordinator.CreateEntity();
-                        gCoordinator.AddComponent(player, TransformComponent(posX, posY));
-                        gCoordinator.AddComponent(player, RenderComponent(res.texIdle, RenderLayer::CHARACTER));
-                        gCoordinator.AddComponent(player, CollisionComponent(SDL_FRect{ .x = 11, .y = 6, .w = 10, .h = 26 }));
-                        gCoordinator.AddComponent(player, PhysicsComponent());
-
-                        AnimationComponent playerAnim;
-                        playerAnim.texture = res.texIdle;
-                        playerAnim.frameCount = 8;
-                        playerAnim.totalDuration = 1.6f;
-                        playerAnim.isLooping = true;
-                        gCoordinator.AddComponent(player, playerAnim);
-
-                        gCoordinator.AddComponent(player, HealthComponent(100, 100));
-                        gCoordinator.AddComponent(player, TagComponent(EntityTag::Player));
-                        break;
-                    }
-                    case 5: //grass
-                    {
-                        Entity e = gCoordinator.CreateEntity();
-                        gCoordinator.AddComponent(e, TransformComponent(posX, posY));
-                        gCoordinator.AddComponent(e, RenderComponent(res.texGrass, RenderLayer::FOREGROUND));
-                        break;
-                    }
-                    case 6: //brick
-                    {
-                        Entity e = gCoordinator.CreateEntity();
-                        gCoordinator.AddComponent(e, TransformComponent(posX, posY));
-                        gCoordinator.AddComponent(e, RenderComponent(res.texBrick, RenderLayer::BACKGROUND));
-                        break;
-                    }
-                    }
-                }
-            }
-        };
-
-    loadMap(map);
-    loadMap(foreground);
-    loadMap(background);
 
 }
+//void Application::createTiles()
+//{
+//    /*
+// *   1 - Ground
+// *   2 - Panel
+// *   3 - Enemy
+// *   4 - Player
+// *   5 - Grass
+// *   6 - Brick
+// */
+//    short map[MAP_ROWS][MAP_COLS] = {
+//        0, 0, 0, 0, 0, 0, 2, 2, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 2, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+//        0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 2, 2, 2, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+//        0, 0, 0, 0, 0, 3, 2, 3, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 2, 2, 2, 0, 0, 0, 0, 0, 0, 3, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 2, 2, 0, 0, 0, 0, 3, 2, 0, 0, 2, 2, 2, 2, 0, 0, 0, 0, 0, 0, 2, 2, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+//        0, 0, 0, 2, 0, 2, 2, 2, 2, 0, 0, 0, 0, 4, 0, 0, 0, 0, 3, 2, 2, 2, 2, 2, 2, 2, 0, 0, 3, 2, 0, 2, 2, 0, 0, 3, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 2, 2, 2, 2, 2, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+//        1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+//    };
+//
+//    short foreground[MAP_ROWS][MAP_COLS] = {
+//        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+//        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+//        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+//        0, 0, 0, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+//        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+//    };
+//
+//    short background[MAP_ROWS][MAP_COLS] = {
+//        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+//        0, 0, 0, 0, 0, 0, 6, 6, 6, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+//        0, 0, 0, 0, 0, 0, 0, 6, 6, 6, 0, 0, 0, 0, 0, 0, 6, 6, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+//        0, 0, 6, 0, 0, 0, 0, 0, 0, 6, 0, 0, 0, 0, 0, 0, 0, 6, 6, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+//        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+//    };
+//
+//
+//    const auto loadMap = [this](short layer[MAP_ROWS][MAP_COLS])
+//        {
+//            for (int r = 0; r < MAP_ROWS; r++)
+//            {
+//                for (int c = 0; c < MAP_COLS; c++)
+//                {
+//					float posX = static_cast<float>(c * TILE_SIZE);
+//					float posY = static_cast<float>(state.logH - (MAP_ROWS - r) * TILE_SIZE);
+//                    switch (layer[r][c])
+//                    {
+//                    case 1: //ground
+//                    {
+//                        Entity e = gCoordinator.CreateEntity();
+//                        gCoordinator.AddComponent(e, TransformComponent(posX, posY));
+//                        gCoordinator.AddComponent(e, CollisionComponent(SDL_FRect{ .x = 0, .y = 0, .w = 32, .h = 32 }));
+//                        gCoordinator.AddComponent(e, RenderComponent(res.texGround, RenderLayer::LEVEL));
+//                        gCoordinator.AddComponent(e, TagComponent(EntityTag::Level));
+//                        break;
+//                    }
+//                    case 2: //panel
+//                    {
+//                        Entity e = gCoordinator.CreateEntity();
+//                        gCoordinator.AddComponent(e, TransformComponent(posX, posY));
+//                        gCoordinator.AddComponent(e, CollisionComponent(SDL_FRect{ .x = 0, .y = 0, .w = 32, .h = 32 }));
+//                        gCoordinator.AddComponent(e, RenderComponent(res.texPanel, RenderLayer::LEVEL));
+//                        gCoordinator.AddComponent(e, TagComponent(EntityTag::Level));
+//                        break;
+//                    }
+//                    case 3: //enemy
+//                    {
+//                        Entity e = gCoordinator.CreateEntity();
+//
+//                        gCoordinator.AddComponent(e, TransformComponent(posX, posY));
+//                        gCoordinator.AddComponent(e, CollisionComponent(SDL_FRect{ .x = 10, .y = 4, .w = 12, .h = 28 }));
+//
+//                        PhysicsComponent enemyPhysics;
+//                        enemyPhysics.maxSpeedX = 15.0f;
+//                        enemyPhysics.useGravity = true;
+//                        gCoordinator.AddComponent(e, enemyPhysics);
+//
+//                        gCoordinator.AddComponent(e, RenderComponent(res.texEnemy, RenderLayer::CHARACTER));
+//
+//                        gCoordinator.AddComponent(e, TagComponent(EntityTag::Enemy));
+//
+//                        AnimationComponent enemyAnim;
+//                        enemyAnim.texture = res.texEnemy;
+//                        enemyAnim.frameCount = 8;
+//                        enemyAnim.totalDuration = 1.0f;
+//                        enemyAnim.isLooping = true;
+//                        gCoordinator.AddComponent(e, enemyAnim);
+//
+//                        gCoordinator.AddComponent(e, HealthComponent(50, 50));
+//                        break;
+//                    }
+//                    case 4: //player
+//                    {
+//                        player = gCoordinator.CreateEntity();
+//                        gCoordinator.AddComponent(player, TransformComponent(posX, posY));
+//                        gCoordinator.AddComponent(player, RenderComponent(res.texIdle, RenderLayer::CHARACTER));
+//                        gCoordinator.AddComponent(player, CollisionComponent(SDL_FRect{ .x = 11, .y = 6, .w = 10, .h = 26 }));
+//                        gCoordinator.AddComponent(player, PhysicsComponent());
+//
+//                        AnimationComponent playerAnim;
+//                        playerAnim.texture = res.texIdle;
+//                        playerAnim.frameCount = 8;
+//                        playerAnim.totalDuration = 1.6f;
+//                        playerAnim.isLooping = true;
+//                        gCoordinator.AddComponent(player, playerAnim);
+//
+//                        gCoordinator.AddComponent(player, HealthComponent(100, 100));
+//                        gCoordinator.AddComponent(player, TagComponent(EntityTag::Player));
+//                        break;
+//                    }
+//                    case 5: //grass
+//                    {
+//                        Entity e = gCoordinator.CreateEntity();
+//                        gCoordinator.AddComponent(e, TransformComponent(posX, posY));
+//                        gCoordinator.AddComponent(e, RenderComponent(res.texGrass, RenderLayer::FOREGROUND));
+//                        break;
+//                    }
+//                    case 6: //brick
+//                    {
+//                        Entity e = gCoordinator.CreateEntity();
+//                        gCoordinator.AddComponent(e, TransformComponent(posX, posY));
+//                        gCoordinator.AddComponent(e, RenderComponent(res.texBrick, RenderLayer::BACKGROUND));
+//                        break;
+//                    }
+//                    }
+//                }
+//            }
+//        };
+//
+//    loadMap(map);
+//    loadMap(foreground);
+//    loadMap(background);
+//
+//}
 
 
 void drawParalaxBackground(SDL_Renderer* renderer, SDL_Texture* texture, float xVelocity, float& scrollPos, float scrollFactor, float deltaTime)

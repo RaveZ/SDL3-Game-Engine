@@ -8,7 +8,6 @@
 #include "engine/Systems/CollisionSystem.h"
 #include "engine/Systems/InputSystem.h"
 #include "engine/Systems/AnimationSystem.h"
-#include "engine/Systems/AnimationStateSystem.h"
 #include "engine/Systems/LifetimeSystem.h"
 #include "engine/ECS.h"
 #include "engine/Systems/EnemyAISystem.h"
@@ -54,7 +53,6 @@ private:
     std::shared_ptr<CollisionSystem> collisionSystem;
     std::shared_ptr<InputSystem> inputSystem;
     std::shared_ptr<AnimationSystem> animationSystem;
-    std::shared_ptr<AnimationStateSystem> animationStateSystem;
     std::shared_ptr<LifetimeSystem> lifetimeSystem;
 
     std::shared_ptr<EnemyAISystem> enemyAISystem;

@@ -4,7 +4,8 @@
 #include <string>
 #include <fstream>
 #include <cstring>
-#include "Mesh/Mesh.h" // Contains Vertex and ModelData
+#include "Mesh/Mesh.h" 
+#include <SDL3_image/SDL_image.h>
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 
@@ -12,10 +13,8 @@ class Renderer3D {
 public:
     SDL_GPUDevice* device = nullptr;
     SDL_GPUGraphicsPipeline* pipeline = nullptr;
-    SDL_GPUBuffer* vertexBuffer = nullptr;
-    SDL_GPUBuffer* indexBuffer = nullptr;
     SDL_GPUBuffer* cameraBuffer = nullptr;
-    uint32_t indexCount = 0;
+    SDL_GPUSampler* sampler = nullptr;
 
     SDL_GPUTextureFormat swapchainFormat = SDL_GPU_TEXTUREFORMAT_INVALID;
 
@@ -31,15 +30,104 @@ public:
         SDL_GPUBufferCreateInfo camBufInfo = { .usage = SDL_GPU_BUFFERUSAGE_GRAPHICS_STORAGE_READ, .size = sizeof(glm::mat4) };
         cameraBuffer = SDL_CreateGPUBuffer(device, &camBufInfo);
 
+        // Create Texture Sampler
+        SDL_GPUSamplerCreateInfo samplerInfo = {};
+        samplerInfo.min_filter = SDL_GPU_FILTER_LINEAR;
+        samplerInfo.mag_filter = SDL_GPU_FILTER_LINEAR;
+        samplerInfo.mipmap_mode = SDL_GPU_SAMPLERMIPMAPMODE_LINEAR;
+        samplerInfo.address_mode_u = SDL_GPU_SAMPLERADDRESSMODE_REPEAT;
+        samplerInfo.address_mode_v = SDL_GPU_SAMPLERADDRESSMODE_REPEAT;
+        samplerInfo.address_mode_w = SDL_GPU_SAMPLERADDRESSMODE_REPEAT;
+        sampler = SDL_CreateGPUSampler(device, &samplerInfo);
+
         CreatePipeline("shaders/vertex.dxil", "shaders/pixel.dxil");
 
         return true;
     }
 
-    // Call this to send any ModelData (from Assimp or from code) to the GPU
-    void LoadMeshToGPU(const ModelData& mesh) {
-        indexCount = static_cast<uint32_t>(mesh.indices.size());
-        UploadMeshData(mesh);
+    // Upload a mesh and store the GPU buffers inside the ModelData struct
+    void LoadMeshToGPU(ModelData& mesh) 
+    {
+        if (mesh.vertices.empty() || mesh.indices.empty()) {
+            SDL_Log("WARNING: Attempted to upload an empty mesh to the GPU! Aborting.");
+            return;
+        }
+        uint32_t vSize = static_cast<uint32_t>(mesh.vertices.size() * sizeof(Vertex));
+        uint32_t iSize = static_cast<uint32_t>(mesh.indices.size() * sizeof(uint32_t));
+
+        mesh.indexCount = static_cast<uint32_t>(mesh.indices.size());
+
+        SDL_GPUBufferCreateInfo vBufInfo = { .usage = SDL_GPU_BUFFERUSAGE_VERTEX, .size = vSize };
+        mesh.vertexBuffer = SDL_CreateGPUBuffer(device, &vBufInfo);
+
+        SDL_GPUBufferCreateInfo iBufInfo = { .usage = SDL_GPU_BUFFERUSAGE_INDEX, .size = iSize };
+        mesh.indexBuffer = SDL_CreateGPUBuffer(device, &iBufInfo);
+
+        SDL_GPUTransferBufferCreateInfo tInfo = { .usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD, .size = vSize + iSize };
+        SDL_GPUTransferBuffer* transferBuffer = SDL_CreateGPUTransferBuffer(device, &tInfo);
+
+        void* mapped = SDL_MapGPUTransferBuffer(device, transferBuffer, false);
+        memcpy(mapped, mesh.vertices.data(), vSize);
+        memcpy((uint8_t*)mapped + vSize, mesh.indices.data(), iSize);
+        SDL_UnmapGPUTransferBuffer(device, transferBuffer);
+
+        SDL_GPUCommandBuffer* cmd = SDL_AcquireGPUCommandBuffer(device);
+        SDL_GPUCopyPass* copyPass = SDL_BeginGPUCopyPass(cmd);
+
+        SDL_GPUTransferBufferLocation vLoc = { transferBuffer, 0 };
+        SDL_GPUBufferRegion vReg = { mesh.vertexBuffer, 0, vSize };
+        SDL_UploadToGPUBuffer(copyPass, &vLoc, &vReg, false);
+
+        SDL_GPUTransferBufferLocation iLoc = { transferBuffer, vSize };
+        SDL_GPUBufferRegion iReg = { mesh.indexBuffer, 0, iSize };
+        SDL_UploadToGPUBuffer(copyPass, &iLoc, &iReg, false);
+
+        SDL_EndGPUCopyPass(copyPass);
+        SDL_SubmitGPUCommandBuffer(cmd);
+        SDL_ReleaseGPUTransferBuffer(device, transferBuffer);
+    }
+
+    // Load a texture from a file path
+    SDL_GPUTexture* LoadTexture(const std::string& filepath) {
+        SDL_Surface* surface = IMG_Load(filepath.c_str());
+        if (!surface) {
+            SDL_Log("Failed to load texture: %s", filepath.c_str());
+            return nullptr;
+        }
+
+        SDL_Surface* converted = SDL_ConvertSurface(surface, SDL_PIXELFORMAT_RGBA32);
+        SDL_DestroySurface(surface);
+
+        SDL_GPUTextureCreateInfo texInfo = {};
+        texInfo.type = SDL_GPU_TEXTURETYPE_2D;
+        texInfo.format = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
+        texInfo.width = converted->w;
+        texInfo.height = converted->h;
+        texInfo.layer_count_or_depth = 1;
+        texInfo.num_levels = 1;
+        texInfo.usage = SDL_GPU_TEXTUREUSAGE_SAMPLER;
+
+        SDL_GPUTexture* texture = SDL_CreateGPUTexture(device, &texInfo);
+
+        SDL_GPUTransferBufferCreateInfo tInfo = { .usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD, .size = (Uint32)(converted->w * converted->h * 4) };
+        SDL_GPUTransferBuffer* tBuf = SDL_CreateGPUTransferBuffer(device, &tInfo);
+        void* mapped = SDL_MapGPUTransferBuffer(device, tBuf, false);
+        memcpy(mapped, converted->pixels, tInfo.size);
+        SDL_UnmapGPUTransferBuffer(device, tBuf);
+        SDL_DestroySurface(converted);
+
+        SDL_GPUCommandBuffer* cmd = SDL_AcquireGPUCommandBuffer(device);
+        SDL_GPUCopyPass* copyPass = SDL_BeginGPUCopyPass(cmd);
+
+        SDL_GPUTextureTransferInfo tLoc = { tBuf, 0 };
+        SDL_GPUTextureRegion tReg = { texture, 0, 0, 0, (Uint32)texInfo.width, (Uint32)texInfo.height, 1 };
+        SDL_UploadToGPUTexture(copyPass, &tLoc, &tReg, false);
+
+        SDL_EndGPUCopyPass(copyPass);
+        SDL_SubmitGPUCommandBuffer(cmd);
+        SDL_ReleaseGPUTransferBuffer(device, tBuf);
+
+        return texture;
     }
 
     void UpdateCamera(const glm::mat4& view, const glm::mat4& proj) {
@@ -64,10 +152,7 @@ public:
         SDL_ReleaseGPUTransferBuffer(device, tBuf);
     }
 
-    void Draw(SDL_GPUCommandBuffer* cmd, SDL_GPUTexture* swapchainTexture) {
-        // If we haven't loaded a mesh yet, don't try to draw
-        if (indexCount == 0) return;
-
+    SDL_GPURenderPass* BeginFrame(SDL_GPUCommandBuffer* cmd, SDL_GPUTexture* swapchainTexture) {
         SDL_GPUColorTargetInfo colorTargetInfo = {};
         colorTargetInfo.texture = swapchainTexture;
         colorTargetInfo.clear_color = SDL_FColor{ 0.1f, 0.1f, 0.1f, 1.0f };
@@ -81,22 +166,32 @@ public:
         SDL_GPUBuffer* camBuffers[1] = { cameraBuffer };
         SDL_BindGPUVertexStorageBuffers(renderPass, 0, camBuffers, 1);
 
-        SDL_GPUBufferBinding vBinding = { vertexBuffer, 0 };
+        return renderPass;
+    }
+
+    void DrawMesh(SDL_GPURenderPass* renderPass, ModelData* mesh, SDL_GPUTexture* texture) {
+        if (!mesh || !texture || mesh->indexCount == 0) return;
+
+        SDL_GPUBufferBinding vBinding = { mesh->vertexBuffer, 0 };
         SDL_BindGPUVertexBuffers(renderPass, 0, &vBinding, 1);
 
-        SDL_GPUBufferBinding iBinding = { indexBuffer, 0 };
+        SDL_GPUBufferBinding iBinding = { mesh->indexBuffer, 0 };
         SDL_BindGPUIndexBuffer(renderPass, &iBinding, SDL_GPU_INDEXELEMENTSIZE_32BIT);
 
-        SDL_DrawGPUIndexedPrimitives(renderPass, indexCount, 1, 0, 0, 0);
+        SDL_GPUTextureSamplerBinding texBinding = { texture, sampler };
+        SDL_BindGPUFragmentSamplers(renderPass, 0, &texBinding, 1);
 
+        SDL_DrawGPUIndexedPrimitives(renderPass, mesh->indexCount, 1, 0, 0, 0);
+    }
+
+    void EndFrame(SDL_GPURenderPass* renderPass) {
         SDL_EndGPURenderPass(renderPass);
     }
 
     void Cleanup() {
-        if (vertexBuffer) SDL_ReleaseGPUBuffer(device, vertexBuffer);
-        if (indexBuffer) SDL_ReleaseGPUBuffer(device, indexBuffer);
         if (cameraBuffer) SDL_ReleaseGPUBuffer(device, cameraBuffer);
         if (pipeline) SDL_ReleaseGPUGraphicsPipeline(device, pipeline);
+        if (sampler) SDL_ReleaseGPUSampler(device, sampler);
         if (device) SDL_DestroyGPUDevice(device);
     }
 
@@ -135,6 +230,7 @@ private:
         fragInfo.entrypoint = "main";
         fragInfo.format = SDL_GPU_SHADERFORMAT_DXIL;
         fragInfo.stage = SDL_GPU_SHADERSTAGE_FRAGMENT;
+        fragInfo.num_samplers = 1;
         SDL_GPUShader* fShader = SDL_CreateGPUShader(device, &fragInfo);
 
         SDL_GPUVertexBufferDescription vertexBufferDesc = {};
@@ -178,43 +274,5 @@ private:
 
         SDL_ReleaseGPUShader(device, vShader);
         SDL_ReleaseGPUShader(device, fShader);
-    }
-
-    void UploadMeshData(const ModelData& mesh) {
-        uint32_t vSize = static_cast<uint32_t>(mesh.vertices.size() * sizeof(Vertex));
-        uint32_t iSize = static_cast<uint32_t>(mesh.indices.size() * sizeof(uint32_t));
-
-        // Clean up previous buffers if they exist
-        if (vertexBuffer) SDL_ReleaseGPUBuffer(device, vertexBuffer);
-        if (indexBuffer) SDL_ReleaseGPUBuffer(device, indexBuffer);
-
-        SDL_GPUBufferCreateInfo vBufInfo = { .usage = SDL_GPU_BUFFERUSAGE_VERTEX, .size = vSize };
-        vertexBuffer = SDL_CreateGPUBuffer(device, &vBufInfo);
-
-        SDL_GPUBufferCreateInfo iBufInfo = { .usage = SDL_GPU_BUFFERUSAGE_INDEX, .size = iSize };
-        indexBuffer = SDL_CreateGPUBuffer(device, &iBufInfo);
-
-        SDL_GPUTransferBufferCreateInfo tInfo = { .usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD, .size = vSize + iSize };
-        SDL_GPUTransferBuffer* transferBuffer = SDL_CreateGPUTransferBuffer(device, &tInfo);
-
-        void* mapped = SDL_MapGPUTransferBuffer(device, transferBuffer, false);
-        memcpy(mapped, mesh.vertices.data(), vSize);
-        memcpy((uint8_t*)mapped + vSize, mesh.indices.data(), iSize);
-        SDL_UnmapGPUTransferBuffer(device, transferBuffer);
-
-        SDL_GPUCommandBuffer* cmd = SDL_AcquireGPUCommandBuffer(device);
-        SDL_GPUCopyPass* copyPass = SDL_BeginGPUCopyPass(cmd);
-
-        SDL_GPUTransferBufferLocation vLoc = { transferBuffer, 0 };
-        SDL_GPUBufferRegion vReg = { vertexBuffer, 0, vSize };
-        SDL_UploadToGPUBuffer(copyPass, &vLoc, &vReg, false);
-
-        SDL_GPUTransferBufferLocation iLoc = { transferBuffer, vSize };
-        SDL_GPUBufferRegion iReg = { indexBuffer, 0, iSize };
-        SDL_UploadToGPUBuffer(copyPass, &iLoc, &iReg, false);
-
-        SDL_EndGPUCopyPass(copyPass);
-        SDL_SubmitGPUCommandBuffer(cmd);
-        SDL_ReleaseGPUTransferBuffer(device, transferBuffer);
     }
 };

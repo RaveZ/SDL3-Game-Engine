@@ -7,6 +7,6 @@
 class RenderSystem : public System {
 public:
 
-    void Update(GameState& gs, Entity player, SDL_Renderer* renderer, float deltaTime);
+    void Update(Renderer3D& renderer, SDL_GPUCommandBuffer* cmd, SDL_GPUTexture* swapchainTexture, float deltaTime);
 
 };

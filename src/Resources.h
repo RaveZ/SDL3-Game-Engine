@@ -23,9 +23,15 @@ struct Resources
 		return instance;
 	}
 
+	//Mesh
+	ModelData chairMesh;
+
+	SDL_GPUTexture *chairTexture;
 
 	//textures
 	std::vector<SDL_Texture*> textures;
+
+
 	SDL_Texture* texIdle, * texRun, * texSlide,
 		* texBrick, * texGrass, * texGround, * texPanel,
 		* texBg1, * texBg2, * texBg3, * texBg4, * texBullet, * texBulletHit,

@@ -184,8 +184,6 @@ void CollisionSystem::CollisionResponse(
                     if (gCoordinator.HasComponent<RenderComponent>(entityA))
                     {
                         auto& render = gCoordinator.GetComponent<RenderComponent>(entityA);
-                        render.shouldFlash = true;
-                        render.flashTimer = 0.3f;
                     }
                     if (physicsA)
                     {
@@ -216,7 +214,6 @@ void CollisionSystem::CollisionResponse(
                     if (gCoordinator.HasComponent<RenderComponent>(entityB))
                     {
                         auto& render = gCoordinator.GetComponent<RenderComponent>(entityB);
-                        render.shouldFlash = true;
                     }
                     enemyHealth.health -= 10;
                     if (enemyHealth.health <= 0)

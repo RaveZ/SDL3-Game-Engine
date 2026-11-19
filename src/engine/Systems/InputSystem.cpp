@@ -90,12 +90,6 @@ void InputSystem::Update(Entity player, Resources& res, const bool* keys, float 
         CollisionComponent bulletCollision(SDL_FRect{ .x = 0, .y = 0, .w = bulletSize, .h = bulletSize });
         gCoordinator.AddComponent(bullet, bulletCollision);
 
-        RenderComponent bulletRender(res.texBullet, RenderLayer::LEVEL);
-        bulletRender.srcRect = SDL_FRect{ .x = 0, .y = 0, .w = bulletSize, .h = bulletSize };
-        bulletRender.destRect = SDL_FRect{ .x = 0, .y = 0, .w = bulletSize, .h = bulletSize };
-        bulletRender.layer = 1;
-        gCoordinator.AddComponent(bullet, bulletRender);
-
         gCoordinator.AddComponent(bullet, LifetimeComponent(3.0f));
         gCoordinator.AddComponent(bullet, TagComponent(EntityTag::Bullet));
     }
