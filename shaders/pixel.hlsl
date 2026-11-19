@@ -9,11 +9,5 @@ struct PSInput
 
 float4 main(PSInput input) : SV_Target
 {
-    float2 center = float2(0.5f, 0.5f);
-    float dist = distance(input.uv, center);
-    float light = saturate(1.0f - dist * 2.0f);
-
-    float4 color = diffuseTexture.Sample(textureSampler, input.uv);
-
-    return color * (light + 0.3f);
+    return diffuseTexture.Sample(textureSampler, input.uv);
 }

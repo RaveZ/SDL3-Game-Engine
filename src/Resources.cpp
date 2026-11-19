@@ -28,8 +28,15 @@ void Resources::load(SDLState& state)
 	chairMesh = MeshLoader::LoadModel("data/Mesh/Chair/Chair.fbx"); 
 	state.renderer.LoadMeshToGPU(chairMesh);
 
+	boxMesh = BoxMesh::Create(glm::vec3(1.0f, 1.0f, 1.0f));
+	state.renderer.LoadMeshToGPU(boxMesh);
+
+	sphereMesh = SphereMesh::Create(0.5f, 32, 32);
+	state.renderer.LoadMeshToGPU(sphereMesh);
+
 	//load mesh texture
 	chairTexture = state.renderer.LoadTexture("data/Mesh/Chair/DefaultMaterial_albedo.jpg");
+	whiteTexture = state.renderer.LoadTexture("data/Mesh/WhiteTexture.png");
 
 
 	//load audio

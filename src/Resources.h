@@ -24,9 +24,9 @@ struct Resources
 	}
 
 	//Mesh
-	ModelData chairMesh;
+	ModelData chairMesh, boxMesh, sphereMesh;
 
-	SDL_GPUTexture *chairTexture;
+	SDL_GPUTexture *chairTexture, *whiteTexture;
 
 	//textures
 	std::vector<SDL_Texture*> textures;

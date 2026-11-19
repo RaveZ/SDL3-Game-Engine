@@ -58,3 +58,75 @@ public:
         return mesh;
     }
 };
+
+class BoxMesh {
+public:
+    static ModelData Create(glm::vec3 size) {
+        ModelData mesh;
+
+        glm::vec3 h = size * 0.5f;
+
+        // Front face
+        mesh.vertices.insert(mesh.vertices.end(), {
+            {{-h.x, -h.y,  h.z}, {0, 1}},
+            {{ h.x, -h.y,  h.z}, {1, 1}},
+            {{ h.x,  h.y,  h.z}, {1, 0}},
+            {{-h.x,  h.y,  h.z}, {0, 0}}
+            });
+
+        // Back face
+        mesh.vertices.insert(mesh.vertices.end(), {
+            {{ h.x, -h.y, -h.z}, {0, 1}},
+            {{-h.x, -h.y, -h.z}, {1, 1}},
+            {{-h.x,  h.y, -h.z}, {1, 0}},
+            {{ h.x,  h.y, -h.z}, {0, 0}}
+            });
+
+        // Left face
+        mesh.vertices.insert(mesh.vertices.end(), {
+            {{-h.x, -h.y, -h.z}, {0, 1}},
+            {{-h.x, -h.y,  h.z}, {1, 1}},
+            {{-h.x,  h.y,  h.z}, {1, 0}},
+            {{-h.x,  h.y, -h.z}, {0, 0}}
+            });
+
+        // Right face
+        mesh.vertices.insert(mesh.vertices.end(), {
+            {{ h.x, -h.y,  h.z}, {0, 1}},
+            {{ h.x, -h.y, -h.z}, {1, 1}},
+            {{ h.x,  h.y, -h.z}, {1, 0}},
+            {{ h.x,  h.y,  h.z}, {0, 0}}
+            });
+
+        // Top face
+        mesh.vertices.insert(mesh.vertices.end(), {
+            {{-h.x,  h.y,  h.z}, {0, 1}},
+            {{ h.x,  h.y,  h.z}, {1, 1}},
+            {{ h.x,  h.y, -h.z}, {1, 0}},
+            {{-h.x,  h.y, -h.z}, {0, 0}}
+            });
+
+        // Bottom face
+        mesh.vertices.insert(mesh.vertices.end(), {
+            {{-h.x, -h.y, -h.z}, {0, 1}},
+            {{ h.x, -h.y, -h.z}, {1, 1}},
+            {{ h.x, -h.y,  h.z}, {1, 0}},
+            {{-h.x, -h.y,  h.z}, {0, 0}}
+            });
+
+        // Generate indices for all 6 faces
+        for (uint32_t i = 0; i < 6; ++i) {
+            uint32_t offset = i * 4;
+
+            mesh.indices.push_back(offset + 0);
+            mesh.indices.push_back(offset + 1);
+            mesh.indices.push_back(offset + 2);
+
+            mesh.indices.push_back(offset + 0);
+            mesh.indices.push_back(offset + 2);
+            mesh.indices.push_back(offset + 3);
+        }
+
+        return mesh;
+    }
+};

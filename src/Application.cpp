@@ -291,19 +291,30 @@ void Application::createTiles()
     Entity chair1 = gCoordinator.CreateEntity();
     gCoordinator.AddComponent(chair1, TransformComponent(-2.0f, 0.0f, 0.0f)); // X = -2
 
-    RenderComponent render1;
-    render1.mesh = &res.chairMesh;
-    render1.texture = res.chairTexture;
-    gCoordinator.AddComponent(chair1, render1);
+    RenderComponent renderChair1;
+    renderChair1.mesh = &res.chairMesh;
+    renderChair1.texture = res.chairTexture;
+    gCoordinator.AddComponent(chair1, renderChair1);
 
     // --- Chair 2 (Right) ---
     Entity chair2 = gCoordinator.CreateEntity();
     gCoordinator.AddComponent(chair2, TransformComponent(2.0f, 0.0f, 0.0f)); // X = 2
 
-    RenderComponent render2;
-    render2.mesh = &res.chairMesh;
-    render2.texture = res.chairTexture;
-    gCoordinator.AddComponent(chair2, render2);
+    RenderComponent renderChair2;
+    renderChair2.mesh = &res.chairMesh;
+    renderChair2.texture = res.chairTexture;
+    gCoordinator.AddComponent(chair2, renderChair2);
+
+    //box
+
+    Entity box = gCoordinator.CreateEntity();
+    gCoordinator.AddComponent(box, TransformComponent(0.0f, 0.0f, 0.0f));
+
+    RenderComponent renderBox;
+    renderBox.mesh = &res.boxMesh;
+	renderBox.texture = res.whiteTexture;
+    gCoordinator.AddComponent(box, renderBox);
+
 }
 //void Application::createTiles()
 //{
