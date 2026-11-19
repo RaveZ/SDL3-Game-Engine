@@ -10,6 +10,8 @@
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 
+static constexpr Uint32 MAX_OBJECTS = 1000;
+
 class Renderer3D {
 public:
     SDL_GPUDevice* device = nullptr;
@@ -28,7 +30,11 @@ public:
         SDL_ClaimWindowForGPUDevice(device, window);
         swapchainFormat = SDL_GetGPUSwapchainTextureFormat(device, window);
 
-        SDL_GPUBufferCreateInfo camBufInfo = { .usage = SDL_GPU_BUFFERUSAGE_GRAPHICS_STORAGE_READ, .size = sizeof(glm::mat4) };
+        SDL_GPUBufferCreateInfo camBufInfo = {
+        .usage = SDL_GPU_BUFFERUSAGE_GRAPHICS_STORAGE_READ,
+        .size = sizeof(glm::mat4) * MAX_OBJECTS
+            };
+
         cameraBuffer = SDL_CreateGPUBuffer(device, &camBufInfo);
 
         SDL_GPUSamplerCreateInfo samplerInfo = {};
@@ -74,7 +80,6 @@ public:
         SDL_GPUBufferRegion vReg = { mesh.vertexBuffer, 0, vSize };
         SDL_UploadToGPUBuffer(copyPassV, &vLoc, &vReg, false);
         SDL_EndGPUCopyPass(copyPassV);
-        SDL_ReleaseGPUTransferBuffer(device, tBufV);
 
         // Indices
         SDL_GPUTransferBufferCreateInfo tInfoI = { .usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD, .size = iSize };
@@ -87,9 +92,11 @@ public:
         SDL_GPUBufferRegion iReg = { mesh.indexBuffer, 0, iSize };
         SDL_UploadToGPUBuffer(copyPassI, &iLoc, &iReg, false);
         SDL_EndGPUCopyPass(copyPassI);
-        SDL_ReleaseGPUTransferBuffer(device, tBufI);
 
         SDL_SubmitGPUCommandBuffer(cmd);
+        
+        SDL_ReleaseGPUTransferBuffer(device, tBufV);
+        SDL_ReleaseGPUTransferBuffer(device, tBufI);
     }
 
     SDL_GPUTexture* LoadTexture(const std::string& filepath) {
@@ -168,35 +175,71 @@ public:
         return renderPass;
     }
 
-    void DrawMesh(SDL_GPURenderPass* renderPass, ModelData* mesh, SDL_GPUTexture* texture, const TransformComponent& transform) {
-        if (!mesh || !texture || mesh->indexCount == 0) return;
+    void DrawMesh(
+        SDL_GPUCommandBuffer* cmd,
+        SDL_GPURenderPass* renderPass,
+        ModelData* mesh,
+        SDL_GPUTexture* texture,
+        const TransformComponent& transform)
+    {
+        if (!mesh || !texture || mesh->indexCount == 0)
+            return;
 
-        // 1. Calculate Model Matrix
         glm::mat4 model = glm::mat4(1.0f);
+
         model = glm::translate(model, transform.position);
-        model = glm::rotate(model, glm::radians(transform.rotation.x), glm::vec3(1.0f, 0.0f, 0.0f));
-        model = glm::rotate(model, glm::radians(transform.rotation.y), glm::vec3(0.0f, 1.0f, 0.0f));
-        model = glm::rotate(model, glm::radians(transform.rotation.z), glm::vec3(0.0f, 0.0f, 1.0f));
+
+        model = glm::rotate(
+            model,
+            glm::radians(transform.rotation.x),
+            glm::vec3(1, 0, 0)
+        );
+
+        model = glm::rotate(
+            model,
+            glm::radians(transform.rotation.y),
+            glm::vec3(0, 1, 0)
+        );
+
+        model = glm::rotate(
+            model,
+            glm::radians(transform.rotation.z),
+            glm::vec3(0, 0, 1)
+        );
+
         model = glm::scale(model, transform.scale);
 
-        // 2. Calculate MVP and upload to GPU
         glm::mat4 mvp = currentViewProj * model;
-        UploadMVP(mvp);
 
-        // 3. Bind camera buffer to Vertex Shader slot 0
-        SDL_GPUBuffer* camBuffers[1] = { cameraBuffer };
-        SDL_BindGPUVertexStorageBuffers(renderPass, 0, camBuffers, 1);
+        // Push MVP for THIS draw call.
+        SDL_PushGPUVertexUniformData(
+            cmd,
+            0,
+            &mvp,
+            sizeof(glm::mat4)
+        );
 
         SDL_GPUBufferBinding vBinding = { mesh->vertexBuffer, 0 };
         SDL_BindGPUVertexBuffers(renderPass, 0, &vBinding, 1);
 
         SDL_GPUBufferBinding iBinding = { mesh->indexBuffer, 0 };
-        SDL_BindGPUIndexBuffer(renderPass, &iBinding, SDL_GPU_INDEXELEMENTSIZE_32BIT);
+        SDL_BindGPUIndexBuffer(
+            renderPass,
+            &iBinding,
+            SDL_GPU_INDEXELEMENTSIZE_32BIT
+        );
 
         SDL_GPUTextureSamplerBinding texBinding = { texture, sampler };
         SDL_BindGPUFragmentSamplers(renderPass, 0, &texBinding, 1);
 
-        SDL_DrawGPUIndexedPrimitives(renderPass, mesh->indexCount, 1, 0, 0, 0);
+        SDL_DrawGPUIndexedPrimitives(
+            renderPass,
+            mesh->indexCount,
+            1,
+            0,
+            0,
+            0
+        );
     }
 
     void EndFrame(SDL_GPURenderPass* renderPass) {
@@ -236,7 +279,8 @@ private:
         vertInfo.entrypoint = "main";
         vertInfo.format = SDL_GPU_SHADERFORMAT_DXIL;
         vertInfo.stage = SDL_GPU_SHADERSTAGE_VERTEX;
-        vertInfo.num_storage_buffers = 1;
+        vertInfo.num_storage_buffers = 0;
+        vertInfo.num_uniform_buffers = 1;
         SDL_GPUShader* vShader = SDL_CreateGPUShader(device, &vertInfo);
 
         SDL_GPUShaderCreateInfo fragInfo = {};
@@ -265,16 +309,18 @@ private:
         vertexBufferDesc.pitch = sizeof(Vertex);
         vertexBufferDesc.input_rate = SDL_GPU_VERTEXINPUTRATE_VERTEX;
 
-        SDL_GPUVertexAttribute vertexAttributes[2];
+        SDL_GPUVertexAttribute vertexAttributes[2] = {};
+
         vertexAttributes[0].location = 0;
         vertexAttributes[0].buffer_slot = 0;
         vertexAttributes[0].format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3;
-        vertexAttributes[0].offset = static_cast<uint32_t>(offsetof(Vertex, position));
+        vertexAttributes[0].offset = offsetof(Vertex, position);
 
         vertexAttributes[1].location = 1;
         vertexAttributes[1].buffer_slot = 0;
         vertexAttributes[1].format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT2;
-        vertexAttributes[1].offset = static_cast<uint32_t>(offsetof(Vertex, uv));
+        vertexAttributes[1].offset = offsetof(Vertex, uv);
+
 
         SDL_GPUGraphicsPipelineCreateInfo pipelineInfo = {};
         pipelineInfo.vertex_shader = vShader;
