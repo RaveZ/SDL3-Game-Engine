@@ -2,8 +2,6 @@
 #include "../Components/TransformComponent.h"
 #include "../Components/RenderComponent.h"
 #include "../ECS.h"
-#include <map>
-#include <vector>
 
 extern Coordinator gCoordinator;
 
@@ -14,14 +12,12 @@ void RenderSystem::Update(Renderer3D& renderer, SDL_GPUCommandBuffer* cmd, SDL_G
     for (auto const& entity : mEntities)
     {
         auto& renderComp = gCoordinator.GetComponent<RenderComponent>(entity);
+        auto& transformComp = gCoordinator.GetComponent<TransformComponent>(entity);
 
         if (renderComp.mesh == nullptr || renderComp.texture == nullptr) continue;
 
-
-        // 3. Call the renderer to draw the mesh
-        renderer.DrawMesh(renderPass, renderComp.mesh, renderComp.texture);
+        renderer.DrawMesh(renderPass, renderComp.mesh, renderComp.texture, transformComp);
     }
 
-    // 4. End the Render Pass
     renderer.EndFrame(renderPass);
 }

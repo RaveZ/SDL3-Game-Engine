@@ -1,20 +1,22 @@
 #pragma once
-
 #include <glm/glm.hpp>
 
-// Component that stores an entity's transform in 2D space.
 struct TransformComponent
 {
-    glm::vec2 position;
-    float direction;
+    glm::vec3 position;
+    glm::vec3 rotation; 
+    glm::vec3 scale;
 
     TransformComponent()
     {
-
+        position = glm::vec3(0.0f);
+        rotation = glm::vec3(0.0f);
+        scale = glm::vec3(1.0f);
     }
-    TransformComponent(float x, float y)
+    TransformComponent(float x, float y, float z)
     {
-        position = glm::vec2(x, y);
-		direction = 1.0f; 
+        position = glm::vec3(x, y, z);
+        rotation = glm::vec3(0.0f);
+        scale = glm::vec3(1.0f);
     }
 };

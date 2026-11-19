@@ -94,14 +94,7 @@ bool Application::Initialize()
     animationSystem = gCoordinator.RegisterSystem<AnimationSystem>();
     lifetimeSystem = gCoordinator.RegisterSystem<LifetimeSystem>();
 
-    enemyAISystem = gCoordinator.RegisterSystem<EnemyAISystem>();
 
-    // Set Signature (Requires Tag, Transform, and Physics)
-    Signature enemyAISig;
-    enemyAISig.set(gCoordinator.GetComponentType<TagComponent>());
-    enemyAISig.set(gCoordinator.GetComponentType<TransformComponent>());
-    enemyAISig.set(gCoordinator.GetComponentType<PhysicsComponent>());
-    gCoordinator.SetSystemSignature<EnemyAISystem>(enemyAISig);
 
     Signature renderSig;
     renderSig.set(gCoordinator.GetComponentType<RenderComponent>());
@@ -294,19 +287,23 @@ void Application::cleanup()
 
 void Application::createTiles()
 {
-    Entity chair = gCoordinator.CreateEntity();
+    // --- Chair 1 (Left) ---
+    Entity chair1 = gCoordinator.CreateEntity();
+    gCoordinator.AddComponent(chair1, TransformComponent(-2.0f, 0.0f, 0.0f)); // X = -2
 
-    TransformComponent chairTransform;
-    // chairTransform.position = glm::vec3(0.0f, 0.0f, 0.0f); 
-    gCoordinator.AddComponent(chair, chairTransform);
+    RenderComponent render1;
+    render1.mesh = &res.chairMesh;
+    render1.texture = res.chairTexture;
+    gCoordinator.AddComponent(chair1, render1);
 
-    RenderComponent chairRender;
-    chairRender.mesh = &res.chairMesh;    
-    chairRender.texture = res.chairTexture;
+    // --- Chair 2 (Right) ---
+    Entity chair2 = gCoordinator.CreateEntity();
+    gCoordinator.AddComponent(chair2, TransformComponent(2.0f, 0.0f, 0.0f)); // X = 2
 
-    gCoordinator.AddComponent(chair, chairRender);
-
-
+    RenderComponent render2;
+    render2.mesh = &res.chairMesh;
+    render2.texture = res.chairTexture;
+    gCoordinator.AddComponent(chair2, render2);
 }
 //void Application::createTiles()
 //{
