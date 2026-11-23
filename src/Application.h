@@ -31,8 +31,9 @@ public:
     int run();
     bool Initialize();
 	void update(float deltaTime);   
+	void handleInput(float deltaTime);
     void cleanup();
-    void createTiles();
+    void createMap();
 
 private:
     GameState gs;

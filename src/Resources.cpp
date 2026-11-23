@@ -37,6 +37,7 @@ void Resources::load(SDLState& state)
 	//load mesh texture
 	chairTexture = state.renderer.LoadTexture("data/Mesh/Chair/DefaultMaterial_albedo.jpg");
 	whiteTexture = state.renderer.LoadTexture("data/Mesh/WhiteTexture.png");
+	greyTexture = state.renderer.LoadTexture("data/Mesh/GreyTexture.png");
 
 
 	//load audio

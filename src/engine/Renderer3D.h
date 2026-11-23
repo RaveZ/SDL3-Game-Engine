@@ -10,6 +10,7 @@
 #include <cstring>
 #include <cstdint>
 #include <cstddef>
+#include <algorithm>
 
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>
@@ -28,6 +29,13 @@ public:
 
     SDL_GPUSampler* sampler = nullptr;
     SDL_GPUTexture* depthTexture = nullptr;
+
+    // Renderer-owned GPU resources created by LoadMeshToGPU / LoadTexture.
+    // They are released by Cleanup().
+    std::vector<SDL_GPUBuffer*> ownedMeshBuffers;
+    std::vector<SDL_GPUTexture*> ownedTextures;
+
+    SDL_Window* claimedWindow = nullptr;
 
 
     SDL_GPUTextureFormat swapchainFormat =
@@ -57,19 +65,25 @@ public:
 
         if (!SDL_ClaimWindowForGPUDevice(device, window)) {
             SDL_Log("Failed to claim window: %s", SDL_GetError());
+            Cleanup();
             return false;
         }
+
+        claimedWindow = window;
 
         swapchainFormat =
             SDL_GetGPUSwapchainTextureFormat(device, window);
 
         if (swapchainFormat == SDL_GPU_TEXTUREFORMAT_INVALID) {
             SDL_Log("Invalid swapchain format!");
+            Cleanup();
             return false;
         }
 
-        if (!CreateDepthTexture(window))
+        if (!CreateDepthTexture(window)) {
+            Cleanup();
             return false;
+        }
 
         // Camera buffer
         SDL_GPUBufferCreateInfo camBufInfo = {};
@@ -105,6 +119,7 @@ public:
 
         if (!sampler) {
             SDL_Log("Failed to create sampler: %s", SDL_GetError());
+            Cleanup();
             return false;
         }
 
@@ -117,6 +132,7 @@ public:
 
         if (!pipeline) {
             SDL_Log("Renderer initialization failed: pipeline is null.");
+            Cleanup();
             return false;
         }
 
@@ -133,8 +149,19 @@ public:
 
     void LoadMeshToGPU(ModelData& mesh) {
 
+        if (!device) {
+            SDL_Log("Cannot upload mesh: GPU device is null.");
+            return;
+        }
+
         if (mesh.vertices.empty() || mesh.indices.empty()) {
             SDL_Log("WARNING: Attempted to upload an empty mesh!");
+            return;
+        }
+
+        // Avoid allocating a second set of GPU buffers for the same ModelData.
+        if (mesh.vertexBuffer || mesh.indexBuffer) {
+            SDL_Log("WARNING: Mesh already has GPU buffers; skipping upload.");
             return;
         }
 
@@ -164,6 +191,11 @@ public:
 
         mesh.indexBuffer =
             SDL_CreateGPUBuffer(device, &iBufInfo);
+
+        if (mesh.vertexBuffer)
+            ownedMeshBuffers.push_back(mesh.vertexBuffer);
+        if (mesh.indexBuffer)
+            ownedMeshBuffers.push_back(mesh.indexBuffer);
 
         if (!mesh.vertexBuffer || !mesh.indexBuffer) {
             SDL_Log("Failed to create mesh GPU buffers: %s", SDL_GetError());
@@ -318,6 +350,11 @@ public:
 
     SDL_GPUTexture* LoadTexture(const std::string& filepath) {
 
+        if (!device) {
+            SDL_Log("Cannot load texture: GPU device is null.");
+            return nullptr;
+        }
+
         SDL_Surface* surface = IMG_Load(filepath.c_str());
 
         if (!surface) {
@@ -443,6 +480,8 @@ public:
 
         SDL_ReleaseGPUTransferBuffer(device, tBuf);
 
+        // Renderer owns successfully loaded textures until Cleanup().
+        ownedTextures.push_back(texture);
         return texture;
     }
 
@@ -699,6 +738,24 @@ public:
         if (!device)
             return;
 
+        // Wait until submitted uploads/draws have finished before releasing
+        // resources that may still be referenced by the GPU.
+        SDL_WaitForGPUIdle(device);
+
+        // Release every mesh vertex/index buffer created by this renderer.
+        for (SDL_GPUBuffer* buffer : ownedMeshBuffers) {
+            if (buffer)
+                SDL_ReleaseGPUBuffer(device, buffer);
+        }
+        ownedMeshBuffers.clear();
+
+        // Release every texture successfully returned by LoadTexture().
+        for (SDL_GPUTexture* texture : ownedTextures) {
+            if (texture)
+                SDL_ReleaseGPUTexture(device, texture);
+        }
+        ownedTextures.clear();
+
         if (cameraBuffer) {
             SDL_ReleaseGPUBuffer(device, cameraBuffer);
             cameraBuffer = nullptr;
@@ -713,15 +770,22 @@ public:
             SDL_ReleaseGPUSampler(device, sampler);
             sampler = nullptr;
         }
-        if (depthTexture)
-        {
+
+        if (depthTexture) {
             SDL_ReleaseGPUTexture(device, depthTexture);
             depthTexture = nullptr;
         }
 
-        SDL_DestroyGPUDevice(device);
+        // Release the window claim before destroying the device.
+        if (claimedWindow) {
+            SDL_ReleaseWindowFromGPUDevice(device, claimedWindow);
+            claimedWindow = nullptr;
+        }
 
+        SDL_DestroyGPUDevice(device);
         device = nullptr;
+
+        swapchainFormat = SDL_GPU_TEXTUREFORMAT_INVALID;
     }
 
 

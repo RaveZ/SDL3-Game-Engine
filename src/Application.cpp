@@ -140,7 +140,7 @@ int Application::run()
 
     //setup game data
     gs = GameState(state);
-    createTiles();
+    createMap();
     uint64_t prevTime = SDL_GetTicks();
 
 
@@ -204,61 +204,23 @@ int Application::run()
         prevTime = nowTime;
     }
 
-    res.unload();
     cleanup();
     return 0;
 
 }
 void Application::update(float deltaTime)
 {
+
+    handleInput(deltaTime);
+
     // inputSystem->Update(player, res, state.keys, deltaTime);
     movementSystem->Update(deltaTime);
+	collisionSystem->Update(gs, state.renderer, deltaTime);
     // enemyAISystem->Update(player, deltaTime);
     // animationStateSystem->Update(res, deltaTime);
     // animationSystem->Update(deltaTime);
     // lifetimeSystem->Update(deltaTime);
 
-    // --- 1. Camera Movement ---
-    float cameraSpeed = 5.0f * deltaTime;
-
-    // Forward / Backward
-    if (state.keys[SDL_SCANCODE_W]) cameraPos += cameraSpeed * cameraFront;
-    if (state.keys[SDL_SCANCODE_S]) cameraPos -= cameraSpeed * cameraFront;
-
-    // Left / Right (strafe)
-    if (state.keys[SDL_SCANCODE_A]) cameraPos -= glm::normalize(glm::cross(cameraFront, cameraUp)) * cameraSpeed;
-    if (state.keys[SDL_SCANCODE_D]) cameraPos += glm::normalize(glm::cross(cameraFront, cameraUp)) * cameraSpeed;
-
-    // Up / Down (World Y axis)
-    if (state.keys[SDL_SCANCODE_E]) cameraPos += cameraUp * cameraSpeed;
-    if (state.keys[SDL_SCANCODE_Q]) cameraPos -= cameraUp * cameraSpeed;
-
-    // --- 2. Mouse Look ---
-    float mouseX, mouseY;
-    SDL_GetRelativeMouseState(&mouseX, &mouseY);
-
-    float sensitivity = 0.1f;
-    cameraYaw += mouseX * sensitivity;
-    cameraPitch -= mouseY * sensitivity;
-
-    // Clamp pitch so you can't flip upside down
-    if (cameraPitch > 89.0f) cameraPitch = 89.0f;
-    if (cameraPitch < -89.0f) cameraPitch = -89.0f;
-
-    // Calculate the new camera direction
-    glm::vec3 front;
-    front.x = cos(glm::radians(cameraYaw)) * cos(glm::radians(cameraPitch));
-    front.y = sin(glm::radians(cameraPitch));
-    front.z = sin(glm::radians(cameraYaw)) * cos(glm::radians(cameraPitch));
-    cameraFront = glm::normalize(front);
-
-    // --- 3. Camera Matrices ---
-    glm::mat4 view = glm::lookAt(cameraPos, cameraPos + cameraFront, cameraUp);
-    glm::mat4 proj = glm::perspective(glm::radians(45.0f), static_cast<float>(SCREEN_WIDTH) / static_cast<float>(SCREEN_HEIGHT), 0.1f, 100.0f);
-    
-    bool bViewportFocused = SDL_GetWindowRelativeMouseMode(state.window);
-    
-    if(bViewportFocused) state.renderer.UpdateCamera(view, proj);
 
     // --- 4. Render ---
      SDL_GPUCommandBuffer* cmd = SDL_AcquireGPUCommandBuffer(state.renderer.device);
@@ -273,11 +235,103 @@ void Application::update(float deltaTime)
     SDL_SubmitGPUCommandBuffer(cmd);
 }
 
+void Application::handleInput(float deltaTime)
+{
+    auto& transform =
+        gCoordinator.GetComponent<TransformComponent>(player);
+
+    auto& physics =
+        gCoordinator.GetComponent<PhysicsComponent>(player);
+
+    float sensitivity = 0.1f;
+
+    // Mouse look
+    float mouseX, mouseY;
+    SDL_GetRelativeMouseState(&mouseX, &mouseY);
+
+    transform.rotation.y += mouseX * sensitivity;
+    cameraPitch -= mouseY * sensitivity;
+
+    cameraPitch = glm::clamp(cameraPitch, -75.0f, 75.0f);
+
+    // Calculate camera direction
+    glm::vec3 front;
+
+    front.x = cos(glm::radians(transform.rotation.y)) *
+        cos(glm::radians(cameraPitch));
+
+    front.y = sin(glm::radians(cameraPitch));
+
+    front.z = sin(glm::radians(transform.rotation.y)) *
+        cos(glm::radians(cameraPitch));
+
+    cameraFront = glm::normalize(front);
+
+    // Calculate horizontal movement directions
+    glm::vec3 forward = glm::normalize(
+        glm::vec3(cameraFront.x, 0.0f, cameraFront.z)
+    );
+
+    glm::vec3 right = glm::normalize(
+        glm::cross(forward, glm::vec3(0.0f, 1.0f, 0.0f))
+    );
+
+    // Movement input
+    glm::vec3 movement(0.0f);
+
+    if (state.keys[SDL_SCANCODE_W])
+        movement += forward;
+
+    if (state.keys[SDL_SCANCODE_S])
+        movement -= forward;
+
+    if (state.keys[SDL_SCANCODE_A])
+        movement -= right;
+
+    if (state.keys[SDL_SCANCODE_D])
+        movement += right;
+
+    // Normalize diagonal movement
+    if (glm::length(movement) > 0.0f)
+        movement = glm::normalize(movement);
+
+    // Apply movement acceleration
+    physics.acceleration.x = movement.x * 30.0f;
+    physics.acceleration.z = movement.z * 30.0f;
+
+    // Camera position follows player
+    glm::vec3 cameraPos = transform.position;
+
+    // Eye height
+    cameraPos.y += 0.7f;
+
+    // Camera matrices
+    glm::mat4 view = glm::lookAt(
+        cameraPos,
+        cameraPos + cameraFront,
+        glm::vec3(0.0f, 1.0f, 0.0f)
+    );
+
+    glm::mat4 proj = glm::perspective(
+        glm::radians(45.0f),
+        static_cast<float>(state.width) / static_cast<float>(state.height),
+        0.1f,
+        100.0f
+    );
+
+    bool bViewportFocused =
+        SDL_GetWindowRelativeMouseMode(state.window);
+
+    if (bViewportFocused)
+        state.renderer.UpdateCamera(view, proj);
+}
+
 
 
 
 void Application::cleanup()
 {
+    res.unload();
     state.renderer.Cleanup();
 
     SDL_DestroyWindow(state.window);
@@ -285,8 +339,22 @@ void Application::cleanup()
 }
 
 
-void Application::createTiles()
+void Application::createMap()
 {
+    //floor
+    Entity floor = gCoordinator.CreateEntity();
+
+    TransformComponent floorTransform(0.0f, -0.5f, 0.0f);
+    floorTransform.scale = glm::vec3(100.0f, 1.0f, 100.0f);
+    gCoordinator.AddComponent(floor, CollisionComponent(glm::vec3(0.5f)));
+
+    gCoordinator.AddComponent(floor, floorTransform);
+
+    RenderComponent renderFloor;
+    renderFloor.mesh = &res.boxMesh;
+    renderFloor.texture = res.greyTexture;
+    gCoordinator.AddComponent(floor, renderFloor);
+
     // --- Chair 1 (Left) ---
     Entity chair1 = gCoordinator.CreateEntity();
     gCoordinator.AddComponent(chair1, TransformComponent(-2.0f, 0.0f, 0.0f)); // X = -2
@@ -314,6 +382,26 @@ void Application::createTiles()
     renderBox.mesh = &res.boxMesh;
 	renderBox.texture = res.whiteTexture;
     gCoordinator.AddComponent(box, renderBox);
+
+    //player
+    player = gCoordinator.CreateEntity();
+
+    TransformComponent playerTransform(0.0f, 2.0f, 3.0f);
+    playerTransform.scale = glm::vec3(1.0f);
+
+    gCoordinator.AddComponent(player, playerTransform);
+
+    //RenderComponent renderPlayer;
+    //renderPlayer.mesh = &res.boxMesh; // Temporary player model
+    //renderPlayer.texture = res.whiteTexture;
+    //gCoordinator.AddComponent(player, renderPlayer);
+
+    gCoordinator.AddComponent(player, PhysicsComponent{});
+
+    gCoordinator.AddComponent(
+        player,
+        CollisionComponent(glm::vec3(0.5f, 1.0f, 0.5f))
+    );
 
 }
 //void Application::createTiles()

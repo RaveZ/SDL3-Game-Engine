@@ -6,7 +6,8 @@
 class CollisionSystem : public System {
 public:
 
-    void Update(GameState& gs, SDL_Renderer* renderer, float deltaTime);
+    void Update(GameState& gs, Renderer3D& renderer, float deltaTime);
+    
 
-
+        
 };
