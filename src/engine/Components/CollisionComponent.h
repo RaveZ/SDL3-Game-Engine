@@ -9,9 +9,6 @@ struct CollisionComponent
 
 	glm::vec3 offset{ 0.0f };
 
-	glm::vec3 groundSensorSize{ 0.4f, 0.05f, 0.4f };
-	float groundSensorOffset = 0.05f;
-
 	bool grounded = false;
 	bool isStatic = false;
 

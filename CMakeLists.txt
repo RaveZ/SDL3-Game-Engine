@@ -30,8 +30,8 @@ add_executable(SDL_Game
     "src/Main.cpp" 
     "src/Application.h" 
     "src/Application.cpp"
-    "src/engine/GameState.h" "src/Resources.h" "src/Resources.cpp" "src/engine/SDLState.h" "src/engine/Systems/RenderSystem.cpp" "src/engine/Systems/RenderSystem.h" "src/engine/Systems/MovementSystem.h" "src/engine/Systems/MovementSystem.cpp" "src/engine/Components/PhysicsComponent.h" "src/engine/Systems/CollisionSystem.h" "src/engine/Systems/CollisionSystem.cpp" "src/engine/Systems/InputSystem.h" "src/engine/Systems/InputSystem.cpp" "src/engine/Components/AnimationComponent.h" "src/engine/Systems/AnimationSystem.h" "src/engine/Systems/AnimationSystem.cpp" "src/engine/Components/HealthComponent.h" "src/engine/Systems/LifetimeSystem.h" "src/engine/Systems/LifetimeSystem.cpp" "src/engine/Components/LifetimeComponent.h" "src/engine/Components/TagComponent.h"   "src/engine/ECS.h"
- "src/engine/MathUtils.h"   "src/engine/Mesh/Mesh.h" "src/engine/Mesh/ModelLoader.h" "src/engine/Renderer3D.h")
+    "src/engine/GameState.h" "src/Resources.h" "src/Resources.cpp" "src/engine/SDLState.h" "src/engine/Systems/RenderSystem.cpp" "src/engine/Systems/RenderSystem.h" "src/engine/Systems/MovementSystem.h" "src/engine/Systems/MovementSystem.cpp" "src/engine/Components/PhysicsComponent.h" "src/engine/Systems/CollisionSystem.h" "src/engine/Systems/CollisionSystem.cpp" "src/engine/Systems/InputSystem.h" "src/engine/Systems/InputSystem.cpp"    "src/engine/Components/HealthComponent.h" "src/engine/Systems/LifetimeSystem.h" "src/engine/Systems/LifetimeSystem.cpp" "src/engine/Components/LifetimeComponent.h" "src/engine/Components/TagComponent.h"   "src/engine/ECS.h"
+ "src/engine/MathUtils.h"   "src/engine/Mesh/Mesh.h" "src/engine/Mesh/ModelLoader.h" "src/engine/Renderer3D.h"  )
 
 if(CMAKE_VERSION VERSION_GREATER 3.12)
     set_property(TARGET SDL_Game PROPERTY CXX_STANDARD 20)
@@ -49,14 +49,14 @@ target_include_directories(SDL_Game PRIVATE "engine/")
 target_include_directories(SDL_Game PRIVATE "ext/glm/")
 
 # --- Catch2 Setup ---
-add_library(Catch2 STATIC ext/catch2/catch_amalgamated.cpp "src/engine/MathUtils.h"  )
+add_library(Catch2 STATIC ext/catch2/catch_amalgamated.cpp "src/engine/MathUtils.h"    )
 target_include_directories(Catch2 PUBLIC ext/catch2)
 
 # --- Test Executable ---
 add_executable(ECS_Tests
     tests/ECS_Tests.cpp
     src/engine/ECS.h
- "src/engine/MathUtils.h"  )
+ "src/engine/MathUtils.h"    )
 
 if(CMAKE_VERSION VERSION_GREATER 3.12)
     set_property(TARGET ECS_Tests PROPERTY CXX_STANDARD 20)

@@ -4,7 +4,6 @@
 #include "engine/Components/RenderComponent.h"
 #include "engine/Components/TransformComponent.h"
 #include "engine/Components/PhysicsComponent.h"
-#include "engine/Components/AnimationComponent.h"
 #include "engine/Components/HealthComponent.h"
 #include "engine/Components/LifetimeComponent.h"
 #include "engine/Components/TagComponent.h"
@@ -20,7 +19,6 @@ const int Application::LOGICAL_HEIGHT = 320;
 const int MAP_ROWS = 5;
 const int MAP_COLS = 100;
 
-void drawParalaxBackground(SDL_Renderer* renderer, SDL_Texture* texture, float xVelocity, float& scrollPos, float scrollFactor, float deltaTime);
 
 Application::Application()
 {
@@ -81,7 +79,6 @@ bool Application::Initialize()
     gCoordinator.RegisterComponent<CollisionComponent>();
     gCoordinator.RegisterComponent<RenderComponent>();
     gCoordinator.RegisterComponent<PhysicsComponent>();    
-    gCoordinator.RegisterComponent<AnimationComponent>();
     gCoordinator.RegisterComponent<HealthComponent>();
     gCoordinator.RegisterComponent<LifetimeComponent>();
     gCoordinator.RegisterComponent<TagComponent>();
@@ -91,7 +88,6 @@ bool Application::Initialize()
     movementSystem = gCoordinator.RegisterSystem<MovementSystem>();
     collisionSystem = gCoordinator.RegisterSystem<CollisionSystem>();
     inputSystem = gCoordinator.RegisterSystem<InputSystem>();
-    animationSystem = gCoordinator.RegisterSystem<AnimationSystem>();
     lifetimeSystem = gCoordinator.RegisterSystem<LifetimeSystem>();
 
 
@@ -115,10 +111,6 @@ bool Application::Initialize()
     inputSig.set(gCoordinator.GetComponentType<TransformComponent>());
     inputSig.set(gCoordinator.GetComponentType<PhysicsComponent>());
     gCoordinator.SetSystemSignature<InputSystem>(inputSig);
-
-    Signature animationSig;
-    animationSig.set(gCoordinator.GetComponentType<AnimationComponent>());
-    gCoordinator.SetSystemSignature<AnimationSystem>(animationSig);
 
     Signature lifetimeSig;
     lifetimeSig.set(gCoordinator.GetComponentType<LifetimeComponent>());
@@ -237,11 +229,8 @@ void Application::update(float deltaTime)
 
 void Application::handleInput(float deltaTime)
 {
-    auto& transform =
-        gCoordinator.GetComponent<TransformComponent>(player);
-
-    auto& physics =
-        gCoordinator.GetComponent<PhysicsComponent>(player);
+    auto& transform = gCoordinator.GetComponent<TransformComponent>(player);
+    auto& physics = gCoordinator.GetComponent<PhysicsComponent>(player);
 
     float sensitivity = 0.1f;
 
@@ -251,77 +240,62 @@ void Application::handleInput(float deltaTime)
 
     transform.rotation.y += mouseX * sensitivity;
     cameraPitch -= mouseY * sensitivity;
-
     cameraPitch = glm::clamp(cameraPitch, -75.0f, 75.0f);
 
     // Calculate camera direction
     glm::vec3 front;
-
-    front.x = cos(glm::radians(transform.rotation.y)) *
-        cos(glm::radians(cameraPitch));
-
+    front.x = cos(glm::radians(transform.rotation.y)) * cos(glm::radians(cameraPitch));
     front.y = sin(glm::radians(cameraPitch));
-
-    front.z = sin(glm::radians(transform.rotation.y)) *
-        cos(glm::radians(cameraPitch));
-
+    front.z = sin(glm::radians(transform.rotation.y)) * cos(glm::radians(cameraPitch));
     cameraFront = glm::normalize(front);
 
     // Calculate horizontal movement directions
-    glm::vec3 forward = glm::normalize(
-        glm::vec3(cameraFront.x, 0.0f, cameraFront.z)
-    );
-
-    glm::vec3 right = glm::normalize(
-        glm::cross(forward, glm::vec3(0.0f, 1.0f, 0.0f))
-    );
+    glm::vec3 forward = glm::normalize(glm::vec3(cameraFront.x, 0.0f, cameraFront.z));
+    glm::vec3 right = glm::normalize(glm::cross(forward, glm::vec3(0.0f, 1.0f, 0.0f)));
 
     // Movement input
     glm::vec3 movement(0.0f);
+    if (state.keys[SDL_SCANCODE_W]) movement += forward;
+    if (state.keys[SDL_SCANCODE_S]) movement -= forward;
+    if (state.keys[SDL_SCANCODE_A]) movement -= right;
+    if (state.keys[SDL_SCANCODE_D]) movement += right;
 
-    if (state.keys[SDL_SCANCODE_W])
-        movement += forward;
-
-    if (state.keys[SDL_SCANCODE_S])
-        movement -= forward;
-
-    if (state.keys[SDL_SCANCODE_A])
-        movement -= right;
-
-    if (state.keys[SDL_SCANCODE_D])
-        movement += right;
-
-    // Normalize diagonal movement
     if (glm::length(movement) > 0.0f)
+    {
         movement = glm::normalize(movement);
-
-    // Apply movement acceleration
-    physics.acceleration.x = movement.x * 30.0f;
-    physics.acceleration.z = movement.z * 30.0f;
+        float moveSpeed = 5.0f;
+        physics.velocity.x = movement.x * moveSpeed;
+        physics.velocity.z = movement.z * moveSpeed;
+    }
 
     // Camera position follows player
     glm::vec3 cameraPos = transform.position;
+    cameraPos.y += 0.7f; // Eye height
 
-    // Eye height
-    cameraPos.y += 0.7f;
+    // --- WEAPON UPDATE ---
+    if (gCoordinator.HasComponent<TransformComponent>(rifle))
+    {
+        auto& rifleTransform = gCoordinator.GetComponent<TransformComponent>(rifle);
+
+        // Position: Camera + Right offset + Down offset + Forward offset
+        glm::vec3 weaponPos = cameraPos;
+        weaponPos += right * 0.2f;          // Move right
+        weaponPos += glm::vec3(0, -0.3f, 0); // Move down
+        weaponPos += cameraFront * 0.8f;    // Move forward
+
+        rifleTransform.position = weaponPos;
+
+        // Rotation: Align with camera
+        rifleTransform.rotation.y = cameraYaw;
+        rifleTransform.rotation.x = cameraPitch - 90;
+
+    }
 
     // Camera matrices
-    glm::mat4 view = glm::lookAt(
-        cameraPos,
-        cameraPos + cameraFront,
-        glm::vec3(0.0f, 1.0f, 0.0f)
-    );
+    glm::mat4 view = glm::lookAt(cameraPos, cameraPos + cameraFront, glm::vec3(0.0f, 1.0f, 0.0f));
+    glm::mat4 proj = glm::perspective(glm::radians(45.0f), (float)state.width / (float)state.height, 0.1f, 100.0f);
 
-    glm::mat4 proj = glm::perspective(
-        glm::radians(45.0f),
-        static_cast<float>(state.width) / static_cast<float>(state.height),
-        0.1f,
-        100.0f
-    );
-
-    bool bViewportFocused =
-        SDL_GetWindowRelativeMouseMode(state.window);
-
+    bool bViewportFocused = SDL_GetWindowRelativeMouseMode(state.window);
     if (bViewportFocused)
         state.renderer.UpdateCamera(view, proj);
 }
@@ -341,6 +315,37 @@ void Application::cleanup()
 
 void Application::createMap()
 {
+    //Player
+    player = gCoordinator.CreateEntity();
+
+    TransformComponent playerTransform(0.0f, 2.0f, 3.0f);
+    playerTransform.scale = glm::vec3(1.0f);
+    playerTransform.rotation.y = -90.0f;
+
+    gCoordinator.AddComponent(player, playerTransform);
+
+    PhysicsComponent playerPhysics;
+    playerPhysics.friction = 30.f;
+    gCoordinator.AddComponent(player, playerPhysics);
+
+    gCoordinator.AddComponent(
+        player,
+        CollisionComponent(glm::vec3(0.5f, 1.0f, 0.5f))
+    );
+
+    //Rifle (child of player)
+    rifle = gCoordinator.CreateEntity();
+
+	TransformComponent rifleTransform(0.0f, 0.0f, 0.0f);
+	rifleTransform.scale = glm::vec3(0.03f);
+    gCoordinator.AddComponent(rifle, rifleTransform);
+
+    RenderComponent renderRifle;
+    renderRifle.mesh = &res.rifle;
+    renderRifle.texture = res.rifleTexture;
+    gCoordinator.AddComponent(rifle, renderRifle);
+
+
     //floor
     Entity floor = gCoordinator.CreateEntity();
 
@@ -355,14 +360,7 @@ void Application::createMap()
     renderFloor.texture = res.greyTexture;
     gCoordinator.AddComponent(floor, renderFloor);
 
-    // --- Chair 1 (Left) ---
-    Entity chair1 = gCoordinator.CreateEntity();
-    gCoordinator.AddComponent(chair1, TransformComponent(-2.0f, 0.0f, 0.0f)); // X = -2
-
-    RenderComponent renderChair1;
-    renderChair1.mesh = &res.chairMesh;
-    renderChair1.texture = res.chairTexture;
-    gCoordinator.AddComponent(chair1, renderChair1);
+	
 
     // --- Chair 2 (Right) ---
     Entity chair2 = gCoordinator.CreateEntity();
@@ -383,174 +381,6 @@ void Application::createMap()
 	renderBox.texture = res.whiteTexture;
     gCoordinator.AddComponent(box, renderBox);
 
-    //player
-    player = gCoordinator.CreateEntity();
+   
 
-    TransformComponent playerTransform(0.0f, 2.0f, 3.0f);
-    playerTransform.scale = glm::vec3(1.0f);
-
-    gCoordinator.AddComponent(player, playerTransform);
-
-    //RenderComponent renderPlayer;
-    //renderPlayer.mesh = &res.boxMesh; // Temporary player model
-    //renderPlayer.texture = res.whiteTexture;
-    //gCoordinator.AddComponent(player, renderPlayer);
-
-    gCoordinator.AddComponent(player, PhysicsComponent{});
-
-    gCoordinator.AddComponent(
-        player,
-        CollisionComponent(glm::vec3(0.5f, 1.0f, 0.5f))
-    );
-
-}
-//void Application::createTiles()
-//{
-//    /*
-// *   1 - Ground
-// *   2 - Panel
-// *   3 - Enemy
-// *   4 - Player
-// *   5 - Grass
-// *   6 - Brick
-// */
-//    short map[MAP_ROWS][MAP_COLS] = {
-//        0, 0, 0, 0, 0, 0, 2, 2, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 2, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-//        0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 2, 2, 2, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-//        0, 0, 0, 0, 0, 3, 2, 3, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 2, 2, 2, 0, 0, 0, 0, 0, 0, 3, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 2, 2, 0, 0, 0, 0, 3, 2, 0, 0, 2, 2, 2, 2, 0, 0, 0, 0, 0, 0, 2, 2, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-//        0, 0, 0, 2, 0, 2, 2, 2, 2, 0, 0, 0, 0, 4, 0, 0, 0, 0, 3, 2, 2, 2, 2, 2, 2, 2, 0, 0, 3, 2, 0, 2, 2, 0, 0, 3, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 2, 2, 2, 2, 2, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-//        1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
-//    };
-//
-//    short foreground[MAP_ROWS][MAP_COLS] = {
-//        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-//        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-//        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-//        0, 0, 0, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-//        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-//    };
-//
-//    short background[MAP_ROWS][MAP_COLS] = {
-//        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-//        0, 0, 0, 0, 0, 0, 6, 6, 6, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-//        0, 0, 0, 0, 0, 0, 0, 6, 6, 6, 0, 0, 0, 0, 0, 0, 6, 6, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-//        0, 0, 6, 0, 0, 0, 0, 0, 0, 6, 0, 0, 0, 0, 0, 0, 0, 6, 6, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-//        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-//    };
-//
-//
-//    const auto loadMap = [this](short layer[MAP_ROWS][MAP_COLS])
-//        {
-//            for (int r = 0; r < MAP_ROWS; r++)
-//            {
-//                for (int c = 0; c < MAP_COLS; c++)
-//                {
-//					float posX = static_cast<float>(c * TILE_SIZE);
-//					float posY = static_cast<float>(state.logH - (MAP_ROWS - r) * TILE_SIZE);
-//                    switch (layer[r][c])
-//                    {
-//                    case 1: //ground
-//                    {
-//                        Entity e = gCoordinator.CreateEntity();
-//                        gCoordinator.AddComponent(e, TransformComponent(posX, posY));
-//                        gCoordinator.AddComponent(e, CollisionComponent(SDL_FRect{ .x = 0, .y = 0, .w = 32, .h = 32 }));
-//                        gCoordinator.AddComponent(e, RenderComponent(res.texGround, RenderLayer::LEVEL));
-//                        gCoordinator.AddComponent(e, TagComponent(EntityTag::Level));
-//                        break;
-//                    }
-//                    case 2: //panel
-//                    {
-//                        Entity e = gCoordinator.CreateEntity();
-//                        gCoordinator.AddComponent(e, TransformComponent(posX, posY));
-//                        gCoordinator.AddComponent(e, CollisionComponent(SDL_FRect{ .x = 0, .y = 0, .w = 32, .h = 32 }));
-//                        gCoordinator.AddComponent(e, RenderComponent(res.texPanel, RenderLayer::LEVEL));
-//                        gCoordinator.AddComponent(e, TagComponent(EntityTag::Level));
-//                        break;
-//                    }
-//                    case 3: //enemy
-//                    {
-//                        Entity e = gCoordinator.CreateEntity();
-//
-//                        gCoordinator.AddComponent(e, TransformComponent(posX, posY));
-//                        gCoordinator.AddComponent(e, CollisionComponent(SDL_FRect{ .x = 10, .y = 4, .w = 12, .h = 28 }));
-//
-//                        PhysicsComponent enemyPhysics;
-//                        enemyPhysics.maxSpeedX = 15.0f;
-//                        enemyPhysics.useGravity = true;
-//                        gCoordinator.AddComponent(e, enemyPhysics);
-//
-//                        gCoordinator.AddComponent(e, RenderComponent(res.texEnemy, RenderLayer::CHARACTER));
-//
-//                        gCoordinator.AddComponent(e, TagComponent(EntityTag::Enemy));
-//
-//                        AnimationComponent enemyAnim;
-//                        enemyAnim.texture = res.texEnemy;
-//                        enemyAnim.frameCount = 8;
-//                        enemyAnim.totalDuration = 1.0f;
-//                        enemyAnim.isLooping = true;
-//                        gCoordinator.AddComponent(e, enemyAnim);
-//
-//                        gCoordinator.AddComponent(e, HealthComponent(50, 50));
-//                        break;
-//                    }
-//                    case 4: //player
-//                    {
-//                        player = gCoordinator.CreateEntity();
-//                        gCoordinator.AddComponent(player, TransformComponent(posX, posY));
-//                        gCoordinator.AddComponent(player, RenderComponent(res.texIdle, RenderLayer::CHARACTER));
-//                        gCoordinator.AddComponent(player, CollisionComponent(SDL_FRect{ .x = 11, .y = 6, .w = 10, .h = 26 }));
-//                        gCoordinator.AddComponent(player, PhysicsComponent());
-//
-//                        AnimationComponent playerAnim;
-//                        playerAnim.texture = res.texIdle;
-//                        playerAnim.frameCount = 8;
-//                        playerAnim.totalDuration = 1.6f;
-//                        playerAnim.isLooping = true;
-//                        gCoordinator.AddComponent(player, playerAnim);
-//
-//                        gCoordinator.AddComponent(player, HealthComponent(100, 100));
-//                        gCoordinator.AddComponent(player, TagComponent(EntityTag::Player));
-//                        break;
-//                    }
-//                    case 5: //grass
-//                    {
-//                        Entity e = gCoordinator.CreateEntity();
-//                        gCoordinator.AddComponent(e, TransformComponent(posX, posY));
-//                        gCoordinator.AddComponent(e, RenderComponent(res.texGrass, RenderLayer::FOREGROUND));
-//                        break;
-//                    }
-//                    case 6: //brick
-//                    {
-//                        Entity e = gCoordinator.CreateEntity();
-//                        gCoordinator.AddComponent(e, TransformComponent(posX, posY));
-//                        gCoordinator.AddComponent(e, RenderComponent(res.texBrick, RenderLayer::BACKGROUND));
-//                        break;
-//                    }
-//                    }
-//                }
-//            }
-//        };
-//
-//    loadMap(map);
-//    loadMap(foreground);
-//    loadMap(background);
-//
-//}
-
-
-void drawParalaxBackground(SDL_Renderer* renderer, SDL_Texture* texture, float xVelocity, float& scrollPos, float scrollFactor, float deltaTime)
-{
-    scrollPos -= xVelocity * scrollFactor * deltaTime;
-
-    if (scrollPos <= -texture->w)
-    {
-        scrollPos = 0;
-    }
-
-    SDL_FRect dst{
-        .x = scrollPos, .y = 30,
-        .w = texture->w * 2.0f, .h = static_cast<float>(texture->h)
-    };
-
-    SDL_RenderTextureTiled(renderer, texture, nullptr, 1, &dst);
 }

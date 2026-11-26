@@ -5,46 +5,13 @@
 #include "../Components/CollisionComponent.h"
 #include "../Components/PhysicsComponent.h"
 
-#include "../MathUtils.h"
 
 #include <algorithm>
 #include <cmath>
+#include "../Components/TagComponent.h"
 
 extern Coordinator gCoordinator;
 
-
-// ------------------------------------------------------------
-// Helper declarations
-// ------------------------------------------------------------
-
-static void StopVelocityOnAxis(
-    PhysicsComponent& physics,
-    const glm::vec3& normal
-);
-
-static bool ResolveAABB(
-    const AABB& a,
-    const AABB& b,
-    glm::vec3& normal,
-    float& penetration
-);
-
-static AABB GetGroundSensorAABB(
-    const TransformComponent& transform,
-    const CollisionComponent& collider
-);
-
-static void ResolveCollision(
-    Entity entityA,
-    Entity entityB,
-    const glm::vec3& normal,
-    float penetration
-);
-
-
-// ------------------------------------------------------------
-// Main update
-// ------------------------------------------------------------
 
 void CollisionSystem::Update(
     GameState& gs,
@@ -52,318 +19,136 @@ void CollisionSystem::Update(
     float deltaTime)
 {
 
+    std::vector<Entity> entitiesToDestroy;
 
-    // --------------------------------------------------------
-    // 1. Reset grounded state
-    // --------------------------------------------------------
-
-    for (Entity entity : mEntities)
+    for (auto const& entity : mEntities)
     {
-        auto& collider =
-            gCoordinator.GetComponent<CollisionComponent>(entity);
-
+		auto& collider = gCoordinator.GetComponent<CollisionComponent>(entity);
         collider.grounded = false;
     }
 
 
-    // --------------------------------------------------------
-    // 2. Physical collision detection and resolution
-    // --------------------------------------------------------
-
-    for (auto itA = mEntities.begin(); itA != mEntities.end(); ++itA)
+    for (auto const& entityA : mEntities)
     {
-        auto itB = itA;
-        ++itB;
+		auto& transformA = gCoordinator.GetComponent<TransformComponent>(entityA);
+		auto& collisionA = gCoordinator.GetComponent<CollisionComponent>(entityA);
 
-        for (; itB != mEntities.end(); ++itB)
+		AABB boxA = GetAABB(transformA, collisionA);
+		AABB groundSensorA = GetAABBGrounded(transformA, collisionA);
+
+        for (auto const& entityB : mEntities)
         {
-            Entity entityA = *itA;
-            Entity entityB = *itB;
+			if (entityA == entityB) continue;
 
+			auto& transformB = gCoordinator.GetComponent<TransformComponent>(entityB);
+			auto& collisionB = gCoordinator.GetComponent<CollisionComponent>(entityB);
 
-            bool dynamicA =
-                gCoordinator.HasComponent<PhysicsComponent>(entityA);
-
-            bool dynamicB =
-                gCoordinator.HasComponent<PhysicsComponent>(entityB);
-
-
-            // Both entities are static.
-            if (!dynamicA && !dynamicB)
-                continue;
-
-
-            auto& transformA =
-                gCoordinator.GetComponent<TransformComponent>(entityA);
-
-            auto& transformB =
-                gCoordinator.GetComponent<TransformComponent>(entityB);
-
-            auto& colliderA =
-                gCoordinator.GetComponent<CollisionComponent>(entityA);
-
-            auto& colliderB =
-                gCoordinator.GetComponent<CollisionComponent>(entityB);
-
-
-            // Get current world-space AABBs.
-            AABB a = GetAABB(transformA, colliderA);
-            AABB b = GetAABB(transformB, colliderB);
-
-
-            glm::vec3 normal(0.0f);
-            float penetration = 0.0f;
-
-
-            if (!ResolveAABB(a, b, normal, penetration))
-                continue;
-
-
-            // Resolve the collision.
-            //
-            // normal points from A toward B.
-            // A moves opposite normal.
-            // B moves along normal.
-
-            if (dynamicA && dynamicB)
+			AABB boxB = GetAABB(transformB, collisionB);
+            
+            if(HasAABBIntersection(groundSensorA, boxB))
             {
-                transformA.position -= normal * (penetration * 0.5f);
-                transformB.position += normal * (penetration * 0.5f);
-            }
-            else if (dynamicA)
+                collisionA.grounded = true;
+			}
+
+			AABB overlap;
+            if (CheckAABB(boxA, boxB, overlap))
             {
-                transformA.position -= normal * penetration;
-            }
-            else if (dynamicB)
-            {
-                transformB.position += normal * penetration;
-            }
-
-
-            // Stop velocity into the collision surface.
-
-            if (dynamicA)
-            {
-                auto& physicsA =
-                    gCoordinator.GetComponent<PhysicsComponent>(entityA);
-
-                StopVelocityOnAxis(physicsA, -normal);
-            }
-
-            if (dynamicB)
-            {
-                auto& physicsB =
-                    gCoordinator.GetComponent<PhysicsComponent>(entityB);
-
-                StopVelocityOnAxis(physicsB, normal);
+				CollisionResponse(entityA, entityB, boxA, boxB, overlap, entitiesToDestroy);
             }
         }
+
+
     }
 
-
-    // --------------------------------------------------------
-    // 3. Ground detection using a separate sensor
-    // --------------------------------------------------------
-
-    for (Entity entityA : mEntities)
+    for (Entity e : entitiesToDestroy)
     {
-        if (!gCoordinator.HasComponent<PhysicsComponent>(entityA))
-            continue;
-
-
-        auto& transformA =
-            gCoordinator.GetComponent<TransformComponent>(entityA);
-
-        auto& colliderA =
-            gCoordinator.GetComponent<CollisionComponent>(entityA);
-
-        auto& physicsA =
-            gCoordinator.GetComponent<PhysicsComponent>(entityA);
-
-
-        // A player moving upward should not be grounded.
-        // Assumes Y is the upward axis.
-        if (physicsA.velocity.y > 0.01f)
-            continue;
-
-
-        AABB playerBounds = GetAABB(transformA, colliderA);
-
-        AABB sensor = GetGroundSensorAABB(transformA, colliderA);
-
-
-        for (Entity entityB : mEntities)
-        {
-            if (entityA == entityB)
-                continue;
-
-
-            auto& transformB =
-                gCoordinator.GetComponent<TransformComponent>(entityB);
-
-            auto& colliderB =
-                gCoordinator.GetComponent<CollisionComponent>(entityB);
-
-
-            AABB groundBounds = GetAABB(transformB, colliderB);
-
-
-            // Only consider surfaces beneath or very close
-            // to the player's bottom.
-            constexpr float groundTolerance = 0.03f;
-
-            if (groundBounds.max.y > playerBounds.min.y + groundTolerance)
-                continue;
-
-
-            // The surface must be within the sensor's vertical range.
-            if (groundBounds.max.y < sensor.min.y)
-                continue;
-
-
-            if (CheckAABB(sensor, groundBounds))
-            {
-                colliderA.grounded = true;
-                break;
-            }
-        }
+        gCoordinator.DestroyEntity(e);
     }
 }
 
-
-// ------------------------------------------------------------
-// Ground sensor
-// ------------------------------------------------------------
-
-static AABB GetGroundSensorAABB(
-    const TransformComponent& transform,
-    const CollisionComponent& collider)
+void CollisionSystem::CollisionResponse(
+    Entity entityA, Entity entityB,
+    const AABB& boxA, const AABB& boxB, const AABB& overlap,
+    std::vector<Entity>& entitiesToDestroy)
 {
-    AABB playerBounds = GetAABB(transform, collider);
 
-    glm::vec3 sensorHalfSize =
-        collider.groundSensorSize * glm::abs(transform.scale);
+    auto& transformA =
+        gCoordinator.GetComponent<TransformComponent>(entityA);
+
+    PhysicsComponent* physicsA = nullptr;
+
+    if (gCoordinator.HasComponent<PhysicsComponent>(entityA))
+    {
+        physicsA = &gCoordinator.GetComponent<PhysicsComponent>(entityA);
+    }
+
+    // Static objects should not be moved.
+    if (!physicsA)
+        return;
+
+    float overlapX = overlap.max.x - overlap.min.x;
+    float overlapY = overlap.max.y - overlap.min.y;
+    float overlapZ = overlap.max.z - overlap.min.z;
+
+    
 
 
-    // The sensor slightly overlaps the player's bottom
-    // and extends downward.
-    constexpr float sensorSkin = 0.02f;
+    const auto genericResponse = [&]()
+    {
+            // Find the smallest penetration axis.
+            if (overlapX < overlapY && overlapX < overlapZ)
+            {
+                if (boxA.min.x + boxA.max.x < boxB.min.x + boxB.max.x)
+                {
+                    transformA.position.x -= overlapX;
 
-    glm::vec3 center(
-        (playerBounds.min.x + playerBounds.max.x) * 0.5f,
-        playerBounds.min.y - sensorHalfSize.y + sensorSkin,
-        (playerBounds.min.z + playerBounds.max.z) * 0.5f
-    );
+                    if (physicsA->velocity.x > 0.0f)
+                        physicsA->velocity.x = 0.0f;
+                }
+                else
+                {
+                    transformA.position.x += overlapX;
 
+                    if (physicsA->velocity.x < 0.0f)
+                        physicsA->velocity.x = 0.0f;
+                }
+            }
+            else if (overlapY < overlapZ)
+            {
+                if (boxA.min.y + boxA.max.y < boxB.min.y + boxB.max.y)
+                {
+                    transformA.position.y -= overlapY;
 
-    return {
-        center - sensorHalfSize,
-        center + sensorHalfSize
+                    if (physicsA->velocity.y > 0.0f)
+                        physicsA->velocity.y = 0.0f;
+                }
+                else
+                {
+                    transformA.position.y += overlapY;
+
+                    if (physicsA->velocity.y < 0.0f)
+                        physicsA->velocity.y = 0.0f;
+                }
+            }
+            else
+            {
+                if (boxA.min.z + boxA.max.z < boxB.min.z + boxB.max.z)
+                {
+                    transformA.position.z -= overlapZ;
+
+                    if (physicsA->velocity.z > 0.0f)
+                        physicsA->velocity.z = 0.0f;
+                }
+                else
+                {
+                    transformA.position.z += overlapZ;
+
+                    if (physicsA->velocity.z < 0.0f)
+                        physicsA->velocity.z = 0.0f;
+                }
+            }
     };
-}
 
+	genericResponse();
 
-// ------------------------------------------------------------
-// Collision response
-// ------------------------------------------------------------
-
-static void StopVelocityOnAxis(
-    PhysicsComponent& physics,
-    const glm::vec3& normal)
-{
-    float velocityIntoSurface =
-        glm::dot(physics.velocity, normal);
-
-
-    // Only stop velocity when moving into the surface.
-    if (velocityIntoSurface < 0.0f)
-    {
-        if (normal.x != 0.0f)
-            physics.velocity.x = 0.0f;
-
-        if (normal.y != 0.0f)
-            physics.velocity.y = 0.0f;
-
-        if (normal.z != 0.0f)
-            physics.velocity.z = 0.0f;
-    }
-}
-
-
-// ------------------------------------------------------------
-// AABB collision resolution
-// ------------------------------------------------------------
-
-static bool ResolveAABB(
-    const AABB& a,
-    const AABB& b,
-    glm::vec3& normal,
-    float& penetration)
-{
-    if (!CheckAABB(a, b))
-        return false;
-
-
-    float overlapX =
-        std::min(a.max.x, b.max.x) -
-        std::max(a.min.x, b.min.x);
-
-    float overlapY =
-        std::min(a.max.y, b.max.y) -
-        std::max(a.min.y, b.min.y);
-
-    float overlapZ =
-        std::min(a.max.z, b.max.z) -
-        std::max(a.min.z, b.min.z);
-
-
-    // Touching is not penetration.
-    // Ground detection handles contact separately.
-    if (overlapX <= 0.0f ||
-        overlapY <= 0.0f ||
-        overlapZ <= 0.0f)
-    {
-        return false;
-    }
-
-
-    glm::vec3 centerA = (a.min + a.max) * 0.5f;
-    glm::vec3 centerB = (b.min + b.max) * 0.5f;
-
-
-    // Find the axis with the smallest overlap.
-    // The normal points from A toward B.
-
-    if (overlapX <= overlapY && overlapX <= overlapZ)
-    {
-        normal = glm::vec3(
-            centerA.x < centerB.x ? 1.0f : -1.0f,
-            0.0f,
-            0.0f
-        );
-
-        penetration = overlapX;
-    }
-    else if (overlapY <= overlapX && overlapY <= overlapZ)
-    {
-        normal = glm::vec3(
-            0.0f,
-            centerA.y < centerB.y ? 1.0f : -1.0f,
-            0.0f
-        );
-
-        penetration = overlapY;
-    }
-    else
-    {
-        normal = glm::vec3(
-            0.0f,
-            0.0f,
-            centerA.z < centerB.z ? 1.0f : -1.0f
-        );
-
-        penetration = overlapZ;
-    }
-
-    return true;
 }

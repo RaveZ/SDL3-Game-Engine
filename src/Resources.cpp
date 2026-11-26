@@ -28,6 +28,9 @@ void Resources::load(SDLState& state)
 	chairMesh = MeshLoader::LoadModel("data/Mesh/Chair/Chair.fbx"); 
 	state.renderer.LoadMeshToGPU(chairMesh);
 
+	rifle = MeshLoader::LoadModel("data/Mesh/Rifle/Rifle.obj");
+	state.renderer.LoadMeshToGPU(rifle);
+
 	boxMesh = BoxMesh::Create(glm::vec3(1.0f, 1.0f, 1.0f));
 	state.renderer.LoadMeshToGPU(boxMesh);
 
@@ -36,6 +39,7 @@ void Resources::load(SDLState& state)
 
 	//load mesh texture
 	chairTexture = state.renderer.LoadTexture("data/Mesh/Chair/DefaultMaterial_albedo.jpg");
+	rifleTexture = state.renderer.LoadTexture("data/Mesh/Rifle/T_gun_BC.png");
 	whiteTexture = state.renderer.LoadTexture("data/Mesh/WhiteTexture.png");
 	greyTexture = state.renderer.LoadTexture("data/Mesh/GreyTexture.png");
 

@@ -46,7 +46,48 @@ inline AABB GetAABB(
     };
 }
 
-bool CheckAABB(const AABB& a, const AABB& b)
+inline AABB GetAABBGrounded(
+    const TransformComponent& transform,
+    const CollisionComponent& collision)
+{
+    glm::vec3 scaledHalfSize =
+        collision.halfSize * glm::abs(transform.scale);
+
+    glm::vec3 bottomPos =
+        transform.position
+        + collision.offset
+        - glm::vec3(0.0f, scaledHalfSize.y, 0.0f);
+
+    glm::vec3 sensorHalfSize(0.4f, 0.05f, 0.4f);
+
+    return {
+        bottomPos - sensorHalfSize,
+        bottomPos + sensorHalfSize
+    };
+}
+
+
+inline bool CheckAABB(const AABB& a, const AABB& b, AABB& outOverlap)
+{
+	float overlapX = std::min(a.max.x, b.max.x) - std::max(a.min.x, b.min.x);
+	float overlapY = std::min(a.max.y, b.max.y) - std::max(a.min.y, b.min.y);
+	float overlapZ = std::min(a.max.z, b.max.z) - std::max(a.min.z, b.min.z);
+
+    if (overlapX <= 0.0f || overlapY <= 0.0f || overlapZ <= 0.0f)
+		return false;
+
+    outOverlap.min.x = std::max(a.min.x, b.min.x);
+    outOverlap.min.y = std::max(a.min.y, b.min.y);
+    outOverlap.min.z = std::max(a.min.z, b.min.z);
+    outOverlap.max.x = outOverlap.min.x + overlapX;
+    outOverlap.max.y = outOverlap.min.y + overlapY;
+	outOverlap.max.z = outOverlap.min.z + overlapZ;
+
+	return true;
+
+}
+
+inline bool HasAABBIntersection(const AABB& a, const AABB& b)
 {
     return
         a.min.x <= b.max.x && a.max.x >= b.min.x &&

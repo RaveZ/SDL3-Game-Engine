@@ -22,8 +22,10 @@ void RenderSystem::Update(
         auto& transformComp =
             gCoordinator.GetComponent<TransformComponent>(entity);
 
+
         if (!renderComp.mesh || !renderComp.texture)
             continue;
+
 
         renderer.DrawMesh(
             cmd,

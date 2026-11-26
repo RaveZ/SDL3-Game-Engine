@@ -7,7 +7,6 @@
 #include "engine/Systems/MovementSystem.h"
 #include "engine/Systems/CollisionSystem.h"
 #include "engine/Systems/InputSystem.h"
-#include "engine/Systems/AnimationSystem.h"
 #include "engine/Systems/LifetimeSystem.h"
 #include "engine/ECS.h"
 
@@ -40,6 +39,7 @@ private:
     SDLState state;
     Resources res;
     Entity player;
+    Entity rifle;
 
     glm::vec3 cameraPos = glm::vec3(0.0f, 1.0f, 3.0f);
     float cameraYaw = -90.0f; // Looking down -Z
@@ -52,7 +52,6 @@ private:
     std::shared_ptr<MovementSystem> movementSystem;
     std::shared_ptr<CollisionSystem> collisionSystem;
     std::shared_ptr<InputSystem> inputSystem;
-    std::shared_ptr<AnimationSystem> animationSystem;
     std::shared_ptr<LifetimeSystem> lifetimeSystem;
 
 };
