@@ -37,24 +37,7 @@ void MovementSystem::Update(float deltaTime)
         // Apply acceleration to velocity.
         physics.velocity += physics.acceleration * deltaTime;
 
-        // Clamp maximum velocity.
-        physics.velocity.x = std::clamp(
-            physics.velocity.x,
-            -physics.maxSpeed.x,
-            physics.maxSpeed.x
-        );
-
-        physics.velocity.y = std::clamp(
-            physics.velocity.y,
-            -physics.maxSpeed.y,
-            physics.maxSpeed.y
-        );
-
-        physics.velocity.z = std::clamp(
-            physics.velocity.z,
-            -physics.maxSpeed.z,
-            physics.maxSpeed.z
-        );
+        
 
         // Apply horizontal friction when grounded.
         if (collision && collision->grounded)

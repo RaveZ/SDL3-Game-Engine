@@ -31,7 +31,6 @@ public:
     SDL_GPUTexture* depthTexture = nullptr;
 
     // Renderer-owned GPU resources created by LoadMeshToGPU / LoadTexture.
-    // They are released by Cleanup().
     std::vector<SDL_GPUBuffer*> ownedMeshBuffers;
     std::vector<SDL_GPUTexture*> ownedTextures;
 
@@ -142,6 +141,42 @@ public:
     }
 
 
+    void ResizeDepthTexture(SDL_Window* window)
+    {
+        int width, height;
+        SDL_GetWindowSizeInPixels(window, &width, &height);
+
+        if (width <= 0 || height <= 0)
+            return;
+
+        // Release the old depth texture.
+        if (depthTexture)
+        {
+            SDL_ReleaseGPUTexture(device, depthTexture);
+            depthTexture = nullptr;
+        }
+
+        SDL_GPUTextureCreateInfo depthInfo = {};
+
+        depthInfo.type = SDL_GPU_TEXTURETYPE_2D;
+        depthInfo.format = SDL_GPU_TEXTUREFORMAT_D32_FLOAT;
+
+        depthInfo.width = width;
+        depthInfo.height = height;
+
+        depthInfo.layer_count_or_depth = 1;
+        depthInfo.num_levels = 1;
+
+        depthInfo.usage =
+            SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET;
+
+        depthTexture = SDL_CreateGPUTexture(device, &depthInfo);
+
+        if (!depthTexture)
+        {
+            SDL_Log("Failed to resize depth texture: %s", SDL_GetError());
+        }
+    }
 
     // =========================================================
     // LOAD MESH TO GPU
@@ -422,7 +457,6 @@ public:
             return nullptr;
         }
 
-        // Copy row by row to account for SDL surface pitch.
         Uint8* destination = static_cast<Uint8*>(mapped);
         Uint8* source = static_cast<Uint8*>(converted->pixels);
 
@@ -652,6 +686,25 @@ public:
         model = glm::rotate(
             model,
             glm::radians(transform.rotation.z),
+            glm::vec3(0, 0, 1)
+        );
+
+        //importRotationOffset
+        model = glm::rotate(
+            model,
+            glm::radians(mesh->importRotationOffset.x),
+            glm::vec3(1, 0, 0)
+        );
+
+        model = glm::rotate(
+            model,
+            glm::radians(mesh->importRotationOffset.y),
+            glm::vec3(0, 1, 0)
+        );
+
+        model = glm::rotate(
+            model,
+            glm::radians(mesh->importRotationOffset.z),
             glm::vec3(0, 0, 1)
         );
 
@@ -1030,4 +1083,7 @@ private:
         SDL_ReleaseGPUShader(device, vShader);
         SDL_ReleaseGPUShader(device, fShader);
     }
+
+    
+
 };

@@ -6,7 +6,6 @@
 #include "engine/Systems/RenderSystem.h"
 #include "engine/Systems/MovementSystem.h"
 #include "engine/Systems/CollisionSystem.h"
-#include "engine/Systems/InputSystem.h"
 #include "engine/Systems/LifetimeSystem.h"
 #include "engine/ECS.h"
 
@@ -38,8 +37,15 @@ private:
     GameState gs;
     SDLState state;
     Resources res;
+
+    //Entities
     Entity player;
     Entity rifle;
+
+    //shooting
+    float shootCooldown = 0.0f;
+    float shootFireRate = 0.15f;
+
 
     glm::vec3 cameraPos = glm::vec3(0.0f, 1.0f, 3.0f);
     float cameraYaw = -90.0f; // Looking down -Z
@@ -51,7 +57,6 @@ private:
     std::shared_ptr<RenderSystem> renderSystem;
     std::shared_ptr<MovementSystem> movementSystem;
     std::shared_ptr<CollisionSystem> collisionSystem;
-    std::shared_ptr<InputSystem> inputSystem;
     std::shared_ptr<LifetimeSystem> lifetimeSystem;
 
 };

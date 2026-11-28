@@ -15,6 +15,8 @@ struct ModelData {
     SDL_GPUBuffer* vertexBuffer = nullptr;
     SDL_GPUBuffer* indexBuffer = nullptr;
     uint32_t indexCount = 0;
+
+    glm::vec3 importRotationOffset{ 0.0f };
 };
 
 class SphereMesh {

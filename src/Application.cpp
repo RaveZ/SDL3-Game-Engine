@@ -1,3 +1,6 @@
+#define GLM_ENABLE_EXPERIMENTAL
+
+
 #include "application.h"
 #include "engine/Mesh/ModelLoader.h"
 #include "engine/Components/CollisionComponent.h"
@@ -7,6 +10,7 @@
 #include "engine/Components/HealthComponent.h"
 #include "engine/Components/LifetimeComponent.h"
 #include "engine/Components/TagComponent.h"
+#include <glm/gtx/euler_angles.hpp>
 
 
 const int Application::SCREEN_WIDTH = 1200;
@@ -87,7 +91,6 @@ bool Application::Initialize()
     renderSystem = gCoordinator.RegisterSystem<RenderSystem>();
     movementSystem = gCoordinator.RegisterSystem<MovementSystem>();
     collisionSystem = gCoordinator.RegisterSystem<CollisionSystem>();
-    inputSystem = gCoordinator.RegisterSystem<InputSystem>();
     lifetimeSystem = gCoordinator.RegisterSystem<LifetimeSystem>();
 
 
@@ -107,10 +110,6 @@ bool Application::Initialize()
     collisionSig.set(gCoordinator.GetComponentType<TransformComponent>());
     gCoordinator.SetSystemSignature<CollisionSystem>(collisionSig);
 
-    Signature inputSig;
-    inputSig.set(gCoordinator.GetComponentType<TransformComponent>());
-    inputSig.set(gCoordinator.GetComponentType<PhysicsComponent>());
-    gCoordinator.SetSystemSignature<InputSystem>(inputSig);
 
     Signature lifetimeSig;
     lifetimeSig.set(gCoordinator.GetComponentType<LifetimeComponent>());
@@ -171,7 +170,7 @@ int Application::run()
                         state.fullscreen = !state.fullscreen;
                         SDL_SetWindowFullscreen(state.window, state.fullscreen);
                     }
-                    if (event.key.scancode == SDL_SCANCODE_ESCAPE)
+                    if (event.key.scancode == SDL_SCANCODE_LALT)
                     {
                         SDL_SetWindowRelativeMouseMode(state.window, false);
                     }
@@ -184,6 +183,15 @@ int Application::run()
                     {
                         SDL_SetWindowRelativeMouseMode(state.window, true);
                     }
+                    break;
+                }
+                case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
+                {
+                    state.width = event.window.data1;
+                    state.height = event.window.data2;
+
+                    state.renderer.ResizeDepthTexture(state.window);
+
                     break;
                 }
 
@@ -203,24 +211,22 @@ int Application::run()
 void Application::update(float deltaTime)
 {
 
+    if (shootCooldown > 0.0f)
+    {
+        shootCooldown -= deltaTime;
+    }
     handleInput(deltaTime);
 
-    // inputSystem->Update(player, res, state.keys, deltaTime);
     movementSystem->Update(deltaTime);
 	collisionSystem->Update(gs, state.renderer, deltaTime);
-    // enemyAISystem->Update(player, deltaTime);
-    // animationStateSystem->Update(res, deltaTime);
-    // animationSystem->Update(deltaTime);
-    // lifetimeSystem->Update(deltaTime);
+    lifetimeSystem->Update(deltaTime);
 
-
-    // --- 4. Render ---
+    
      SDL_GPUCommandBuffer* cmd = SDL_AcquireGPUCommandBuffer(state.renderer.device);
     SDL_GPUTexture* swapchainTexture = nullptr;
     SDL_AcquireGPUSwapchainTexture(cmd, state.window, &swapchainTexture, nullptr, nullptr);
 
     if (swapchainTexture) {
-        // Let the RenderSystem handle the loop!
         renderSystem->Update(state.renderer, cmd, swapchainTexture, deltaTime);
     }
 
@@ -229,6 +235,9 @@ void Application::update(float deltaTime)
 
 void Application::handleInput(float deltaTime)
 {
+    bool bViewportFocused = SDL_GetWindowRelativeMouseMode(state.window);
+    if (!bViewportFocused) return;
+
     auto& transform = gCoordinator.GetComponent<TransformComponent>(player);
     auto& physics = gCoordinator.GetComponent<PhysicsComponent>(player);
 
@@ -240,7 +249,7 @@ void Application::handleInput(float deltaTime)
 
     transform.rotation.y += mouseX * sensitivity;
     cameraPitch -= mouseY * sensitivity;
-    cameraPitch = glm::clamp(cameraPitch, -75.0f, 75.0f);
+    cameraPitch = glm::clamp(cameraPitch, -65.0f, 55.0f);
 
     // Calculate camera direction
     glm::vec3 front;
@@ -277,27 +286,81 @@ void Application::handleInput(float deltaTime)
     {
         auto& rifleTransform = gCoordinator.GetComponent<TransformComponent>(rifle);
 
-        // Position: Camera + Right offset + Down offset + Forward offset
         glm::vec3 weaponPos = cameraPos;
-        weaponPos += right * 0.2f;          // Move right
-        weaponPos += glm::vec3(0, -0.3f, 0); // Move down
-        weaponPos += cameraFront * 0.8f;    // Move forward
+        weaponPos += right * 0.3f;        
+        weaponPos += glm::vec3(0, -0.25f, 0); 
+        weaponPos += cameraFront * .8f;   
 
         rifleTransform.position = weaponPos;
 
-        // Rotation: Align with camera
-        rifleTransform.rotation.y = cameraYaw;
-        rifleTransform.rotation.x = cameraPitch - 90;
+        
+        glm::mat4 cameraRotation(1.0f);
 
+        cameraRotation = glm::rotate( cameraRotation, glm::radians(-transform.rotation.y), glm::vec3(0, 1, 0));
+
+        cameraRotation = glm::rotate(
+            cameraRotation,
+            glm::radians(cameraPitch),
+            glm::vec3(0, 0, 1)
+        );
+
+        float rx, ry, rz;
+
+        glm::extractEulerAngleXYZ(cameraRotation, rx, ry, rz);
+
+        rifleTransform.rotation = glm::degrees(glm::vec3(rx, ry, rz));
+
+        //Shooting
+        Uint32 mouseButtons = SDL_GetMouseState(nullptr, nullptr);
+
+        bool bShootPressed = (mouseButtons & SDL_BUTTON_LEFT) != 0;
+
+        if (bShootPressed && shootCooldown <= 0.0f)
+        {
+            shootCooldown = shootFireRate;
+
+            Entity bullet = gCoordinator.CreateEntity();
+
+
+            glm::vec3 bulletPosition = cameraPos + right * 0.35f + glm::vec3(0.0f, -.1f, 0.0f) + cameraFront * 1.2f;
+
+            TransformComponent bulletTransform(bulletPosition.x, bulletPosition.y, bulletPosition.z);
+
+            bulletTransform.scale = glm::vec3(0.1f);
+
+
+            gCoordinator.AddComponent(bullet, bulletTransform);
+
+            PhysicsComponent bulletPhysics;
+
+            glm::vec3 aimPoint = cameraPos + cameraFront * 10000.0f;
+            glm::vec3 bulletDirection = glm::normalize(aimPoint - bulletPosition);
+
+            bulletPhysics.velocity = bulletDirection * 50.f;
+
+            gCoordinator.AddComponent(bullet, bulletPhysics);
+            gCoordinator.AddComponent( bullet, CollisionComponent(glm::vec3(0.05f)) );
+
+            RenderComponent bulletRender;
+            bulletRender.mesh = &res.sphereMesh;
+            bulletRender.texture = res.redTexture;
+
+            gCoordinator.AddComponent(bullet, bulletRender);
+
+            gCoordinator.AddComponent(bullet, LifetimeComponent(3.0f));
+
+            gCoordinator.AddComponent(bullet, TagComponent(EntityTag::Bullet));
+        }
     }
 
     // Camera matrices
     glm::mat4 view = glm::lookAt(cameraPos, cameraPos + cameraFront, glm::vec3(0.0f, 1.0f, 0.0f));
     glm::mat4 proj = glm::perspective(glm::radians(45.0f), (float)state.width / (float)state.height, 0.1f, 100.0f);
 
-    bool bViewportFocused = SDL_GetWindowRelativeMouseMode(state.window);
-    if (bViewportFocused)
-        state.renderer.UpdateCamera(view, proj);
+    state.renderer.UpdateCamera(view, proj);
+    
+
+    
 }
 
 
@@ -337,7 +400,7 @@ void Application::createMap()
     rifle = gCoordinator.CreateEntity();
 
 	TransformComponent rifleTransform(0.0f, 0.0f, 0.0f);
-	rifleTransform.scale = glm::vec3(0.03f);
+	rifleTransform.scale = glm::vec3(0.025f);
     gCoordinator.AddComponent(rifle, rifleTransform);
 
     RenderComponent renderRifle;
@@ -373,13 +436,15 @@ void Application::createMap()
 
     //box
 
-    Entity box = gCoordinator.CreateEntity();
-    gCoordinator.AddComponent(box, TransformComponent(0.0f, 0.0f, 0.0f));
+    Entity enemy = gCoordinator.CreateEntity();
+    TransformComponent enemyTransform = TransformComponent(-1.0f, 1.0f, 0.0f);
+	enemyTransform.scale = glm::vec3(0.5f);
+    gCoordinator.AddComponent(enemy, enemyTransform);
 
     RenderComponent renderBox;
-    renderBox.mesh = &res.boxMesh;
-	renderBox.texture = res.whiteTexture;
-    gCoordinator.AddComponent(box, renderBox);
+    renderBox.mesh = &res.enemy;
+	renderBox.texture = res.enemyTexture;
+    gCoordinator.AddComponent(enemy, renderBox);
 
    
 

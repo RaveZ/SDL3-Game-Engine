@@ -36,5 +36,6 @@ void RenderSystem::Update(
         );
     }
 
+
     renderer.EndFrame(renderPass);
 }

@@ -1,7 +1,10 @@
+#define GLM_ENABLE_EXPERIMENTAL
+
 #pragma once
 #include <SDL3/SDL.h>
 #include <algorithm>
 #include "Components/CollisionComponent.h"
+#include <glm/gtx/euler_angles.hpp>
 
 struct AABB
 {
@@ -94,3 +97,4 @@ inline bool HasAABBIntersection(const AABB& a, const AABB& b)
         a.min.y <= b.max.y && a.max.y >= b.min.y &&
         a.min.z <= b.max.z && a.max.z >= b.min.z;
 }
+
