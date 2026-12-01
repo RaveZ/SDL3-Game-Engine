@@ -9,6 +9,8 @@
 #include <algorithm>
 #include <cmath>
 #include "../Components/TagComponent.h"
+#include "../Components/HealthComponent.h"
+#include "../Components/LifetimeComponent.h"
 
 extern Coordinator gCoordinator;
 
@@ -90,12 +92,13 @@ void CollisionSystem::CollisionResponse(
     float overlapY = overlap.max.y - overlap.min.y;
     float overlapZ = overlap.max.z - overlap.min.z;
 
-    
 
+	auto* tagA = &gCoordinator.GetComponent<TagComponent>(entityA);
+	auto* tagB = &gCoordinator.GetComponent<TagComponent>(entityB);
+    
 
     const auto genericResponse = [&]()
     {
-            // Find the smallest penetration axis.
             if (overlapX < overlapY && overlapX < overlapZ)
             {
                 if (boxA.min.x + boxA.max.x < boxB.min.x + boxB.max.x)
@@ -149,6 +152,46 @@ void CollisionSystem::CollisionResponse(
             }
     };
 
-	genericResponse();
 
+    if (!tagA || !tagB)
+    {
+		genericResponse();
+        return;
+    }
+
+    switch (tagA->tag)
+    {
+	    case EntityTag::Bullet:
+        {
+            switch (tagB->tag)
+            {
+                case EntityTag::Enemy:
+                    if (gCoordinator.HasComponent<HealthComponent>(entityB))
+                    {
+                        auto& enemyHealth = gCoordinator.GetComponent<HealthComponent>(entityB);
+                        if (enemyHealth.health > 0)
+                        {
+                            enemyHealth.health -= 10;
+                            if (enemyHealth.health <= 0)
+                            {
+								gCoordinator.AddComponent(entityB, LifetimeComponent(.2f)); 
+                            }
+                        }
+                    }
+                    break;
+                default:
+                    genericResponse();
+                    break;
+            }
+            break;
+        }
+        
+        default:
+        {
+            genericResponse();
+            break;
+        }
+		    
+    }
+    
 }

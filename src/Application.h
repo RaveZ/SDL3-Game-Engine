@@ -32,6 +32,7 @@ public:
 	void handleInput(float deltaTime);
     void cleanup();
     void createMap();
+	void spawnEnemies(float deltaTime);
 
 private:
     GameState gs;
@@ -45,6 +46,11 @@ private:
     //shooting
     float shootCooldown = 0.0f;
     float shootFireRate = 0.15f;
+
+    //Enemy spawn
+	float enemySpawnTimer = 0.0f;
+    float enemySpawnCooldown = 1.0f;
+	int enemyCount = 0;
 
 
     glm::vec3 cameraPos = glm::vec3(0.0f, 1.0f, 3.0f);

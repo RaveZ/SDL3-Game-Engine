@@ -20,6 +20,8 @@ const int Application::HALF_HEIGHT = SCREEN_HEIGHT / 2;
 const int Application::LOGICAL_WIDTH = 640;
 const int Application::LOGICAL_HEIGHT = 320;
 
+const int MAX_ENEMIES = 1000;
+
 const int MAP_ROWS = 5;
 const int MAP_COLS = 100;
 
@@ -208,6 +210,7 @@ int Application::run()
     return 0;
 
 }
+
 void Application::update(float deltaTime)
 {
 
@@ -221,8 +224,9 @@ void Application::update(float deltaTime)
 	collisionSystem->Update(gs, state.renderer, deltaTime);
     lifetimeSystem->Update(deltaTime);
 
+	spawnEnemies(deltaTime);
     
-     SDL_GPUCommandBuffer* cmd = SDL_AcquireGPUCommandBuffer(state.renderer.device);
+    SDL_GPUCommandBuffer* cmd = SDL_AcquireGPUCommandBuffer(state.renderer.device);
     SDL_GPUTexture* swapchainTexture = nullptr;
     SDL_AcquireGPUSwapchainTexture(cmd, state.window, &swapchainTexture, nullptr, nullptr);
 
@@ -434,18 +438,56 @@ void Application::createMap()
     renderChair2.texture = res.chairTexture;
     gCoordinator.AddComponent(chair2, renderChair2);
 
-    //box
-
-    Entity enemy = gCoordinator.CreateEntity();
-    TransformComponent enemyTransform = TransformComponent(-1.0f, 1.0f, 0.0f);
-	enemyTransform.scale = glm::vec3(0.5f);
-    gCoordinator.AddComponent(enemy, enemyTransform);
-
-    RenderComponent renderBox;
-    renderBox.mesh = &res.enemy;
-	renderBox.texture = res.enemyTexture;
-    gCoordinator.AddComponent(enemy, renderBox);
-
    
+
+}
+
+void Application::spawnEnemies(float deltaTime)
+{
+	enemySpawnTimer += deltaTime;
+    auto& playerTransform = gCoordinator.GetComponent<TransformComponent>(player);
+    glm::vec3 playerPos = playerTransform.position;
+
+    if(enemyCount >= MAX_ENEMIES)
+    {
+        return;
+	}
+    if (enemySpawnTimer >= enemySpawnCooldown)
+    {
+        enemySpawnTimer = 0.0f;
+
+        for (int i = 0; i < 5; i++)
+        {
+            enemyCount++;
+            Entity enemy = gCoordinator.CreateEntity();
+            TransformComponent enemyTransform = TransformComponent(-1.0f, 1.0f, 0.0f);
+            enemyTransform.scale = glm::vec3(0.5f);
+
+            //spawn the enemy at a random position around the player
+            float angle = static_cast<float>(rand()) / RAND_MAX * 2.0f * 3.14159f;
+            const float radius = 20.0f;
+
+            glm::vec3 spawnOffset = glm::vec3(cos(angle) * radius, 10.0f, sin(angle) * radius);
+            glm::vec3 spawnPos = playerPos + spawnOffset;
+            enemyTransform.position = spawnPos;
+            gCoordinator.AddComponent(enemy, enemyTransform);
+
+            RenderComponent enemyRender;
+            enemyRender.mesh = &res.enemy;
+            enemyRender.texture = res.enemyTexture;
+            gCoordinator.AddComponent(enemy, enemyRender);
+
+			gCoordinator.AddComponent(enemy, CollisionComponent(glm::vec3(0.5f)));
+
+            PhysicsComponent enemyPhysics;
+            enemyPhysics.useGravity = false;
+            gCoordinator.AddComponent(enemy, enemyPhysics);
+
+			gCoordinator.AddComponent(enemy, TagComponent(EntityTag::Enemy));
+        }
+        
+
+        
+    }
 
 }
