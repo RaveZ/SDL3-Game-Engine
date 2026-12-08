@@ -7,6 +7,7 @@
 #include "engine/Systems/MovementSystem.h"
 #include "engine/Systems/CollisionSystem.h"
 #include "engine/Systems/LifetimeSystem.h"
+#include "engine/Systems/AISystem.h"
 #include "engine/ECS.h"
 
 #ifndef APPLICATION_H
@@ -45,7 +46,7 @@ private:
 
     //shooting
     float shootCooldown = 0.0f;
-    float shootFireRate = 0.15f;
+    float shootFireRate = 0.1f;
 
     //Enemy spawn
 	float enemySpawnTimer = 0.0f;
@@ -64,6 +65,7 @@ private:
     std::shared_ptr<MovementSystem> movementSystem;
     std::shared_ptr<CollisionSystem> collisionSystem;
     std::shared_ptr<LifetimeSystem> lifetimeSystem;
+	std::shared_ptr<AISystem> aiSystem;
 
 };
 

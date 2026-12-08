@@ -94,6 +94,7 @@ bool Application::Initialize()
     movementSystem = gCoordinator.RegisterSystem<MovementSystem>();
     collisionSystem = gCoordinator.RegisterSystem<CollisionSystem>();
     lifetimeSystem = gCoordinator.RegisterSystem<LifetimeSystem>();
+	aiSystem = gCoordinator.RegisterSystem<AISystem>();
 
 
 
@@ -117,6 +118,11 @@ bool Application::Initialize()
     lifetimeSig.set(gCoordinator.GetComponentType<LifetimeComponent>());
     gCoordinator.SetSystemSignature<LifetimeSystem>(lifetimeSig);
     return initSuccess;
+
+	Signature aiSig;
+    aiSig.set(gCoordinator.GetComponentType<TagComponent>());
+	aiSig.set(gCoordinator.GetComponentType<TransformComponent>());
+	gCoordinator.SetSystemSignature<AISystem>(aiSig);
 }
 
 
@@ -222,6 +228,7 @@ void Application::update(float deltaTime)
 
     movementSystem->Update(deltaTime);
 	collisionSystem->Update(gs, state.renderer, deltaTime);
+    aiSystem->Update(gs, deltaTime, player);
     lifetimeSystem->Update(deltaTime);
 
 	spawnEnemies(deltaTime);
@@ -283,9 +290,9 @@ void Application::handleInput(float deltaTime)
 
     // Camera position follows player
     glm::vec3 cameraPos = transform.position;
-    cameraPos.y += 0.7f; // Eye height
+    cameraPos.y += 0.7f; 
 
-    // --- WEAPON UPDATE ---
+    //WEAPON 
     if (gCoordinator.HasComponent<TransformComponent>(rifle))
     {
         auto& rifleTransform = gCoordinator.GetComponent<TransformComponent>(rifle);
@@ -340,7 +347,8 @@ void Application::handleInput(float deltaTime)
             glm::vec3 aimPoint = cameraPos + cameraFront * 10000.0f;
             glm::vec3 bulletDirection = glm::normalize(aimPoint - bulletPosition);
 
-            bulletPhysics.velocity = bulletDirection * 50.f;
+            bulletPhysics.velocity = bulletDirection * 200.f;
+			bulletPhysics.useGravity = false;
 
             gCoordinator.AddComponent(bullet, bulletPhysics);
             gCoordinator.AddComponent( bullet, CollisionComponent(glm::vec3(0.05f)) );
@@ -395,6 +403,7 @@ void Application::createMap()
     playerPhysics.friction = 30.f;
     gCoordinator.AddComponent(player, playerPhysics);
 
+    gCoordinator.AddComponent(player, TagComponent(EntityTag::Player));
     gCoordinator.AddComponent(
         player,
         CollisionComponent(glm::vec3(0.5f, 1.0f, 0.5f))
@@ -477,17 +486,16 @@ void Application::spawnEnemies(float deltaTime)
             enemyRender.texture = res.enemyTexture;
             gCoordinator.AddComponent(enemy, enemyRender);
 
-			gCoordinator.AddComponent(enemy, CollisionComponent(glm::vec3(0.5f)));
+			gCoordinator.AddComponent(enemy, CollisionComponent(glm::vec3(3.f)));
 
             PhysicsComponent enemyPhysics;
             enemyPhysics.useGravity = false;
             gCoordinator.AddComponent(enemy, enemyPhysics);
 
 			gCoordinator.AddComponent(enemy, TagComponent(EntityTag::Enemy));
-        }
-        
+			gCoordinator.AddComponent(enemy, HealthComponent(10, 10));
 
-        
+        }
     }
 
 }

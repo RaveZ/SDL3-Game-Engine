@@ -98,3 +98,42 @@ inline bool HasAABBIntersection(const AABB& a, const AABB& b)
         a.min.z <= b.max.z && a.max.z >= b.min.z;
 }
 
+inline glm::vec3 GetForwardVector(const TransformComponent& transform)
+{
+    // Convert degrees to radians (assuming your transform.rotation is in degrees)
+    float yaw = glm::radians(transform.rotation.y);
+    float pitch = glm::radians(transform.rotation.x);
+
+    // Calculate the direction vector
+    glm::vec3 direction;
+    direction.x = cos(yaw) * cos(pitch);
+    direction.y = sin(pitch);
+    direction.z = sin(yaw) * cos(pitch);
+
+    return glm::normalize(direction);
+}
+
+inline float DotProduct(const glm::vec3& a, const glm::vec3& b)
+{
+    return (a.x * b.x) + (a.y * b.y) + (a.z * b.z);
+}
+
+inline glm::vec3 CrossProduct(const glm::vec3& a, const glm::vec3& b)
+{
+    return glm::vec3(
+        (a.y * b.z) - (a.z * b.y),
+        (a.z * b.x) - (a.x * b.z),
+        (a.x * b.y) - (a.y * b.x)
+    );
+}
+
+inline float Lerp(float a, float b, float t)
+{
+    return a + (b - a) * t;
+}
+
+inline glm::vec3 LerpVec3(const glm::vec3& a, const glm::vec3& b, float t)
+{
+    return a + (b - a) * t;
+}
+

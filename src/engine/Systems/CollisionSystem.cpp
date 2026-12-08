@@ -174,9 +174,10 @@ void CollisionSystem::CollisionResponse(
                             enemyHealth.health -= 10;
                             if (enemyHealth.health <= 0)
                             {
-								gCoordinator.AddComponent(entityB, LifetimeComponent(.2f)); 
+								entitiesToDestroy.push_back(entityB);
                             }
                         }
+						entitiesToDestroy.push_back(entityA);
                     }
                     break;
                 default:
@@ -185,7 +186,19 @@ void CollisionSystem::CollisionResponse(
             }
             break;
         }
-        
+        case EntityTag::Enemy:
+        {
+            switch (tagB->tag)
+            {
+                case EntityTag::Enemy:
+                    break;
+
+                default:
+                    genericResponse();
+                    break;
+            }
+            break;
+		}
         default:
         {
             genericResponse();
