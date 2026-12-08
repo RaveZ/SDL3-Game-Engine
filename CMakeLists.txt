@@ -1,12 +1,12 @@
-﻿cmake_minimum_required(VERSION 3.20)
+﻿include(FetchContent)
+
+cmake_minimum_required(VERSION 3.20)
 project("SDL_Game" C CXX)
 
 find_package(SDL3 REQUIRED)
 find_package(SDL3_image REQUIRED)
 find_package(SDL3_mixer REQUIRED)
 
-# --- Assimp Setup via FetchContent ---
-include(FetchContent)
 
 set(ASSIMP_BUILD_TESTS OFF CACHE BOOL "" FORCE)
 set(ASSIMP_INSTALL OFF CACHE BOOL "" FORCE)
@@ -48,14 +48,14 @@ target_include_directories(SDL_Game PRIVATE "engine/")
 target_include_directories(SDL_Game PRIVATE "ext/glm/")
 
 # --- Catch2 Setup ---
-add_library(Catch2 STATIC ext/catch2/catch_amalgamated.cpp "src/engine/MathUtils.h"     "src/engine/Systems/AISystem.h" "src/engine/Systems/AISystem.cpp")
+add_library(Catch2 STATIC ext/catch2/catch_amalgamated.cpp "src/engine/MathUtils.h")
 target_include_directories(Catch2 PUBLIC ext/catch2)
 
 # --- Test Executable ---
 add_executable(ECS_Tests
     tests/ECS_Tests.cpp
     src/engine/ECS.h
- "src/engine/MathUtils.h"     "src/engine/Systems/AISystem.h" "src/engine/Systems/AISystem.cpp")
+ "src/engine/MathUtils.h")
 
 if(CMAKE_VERSION VERSION_GREATER 3.12)
     set_property(TARGET ECS_Tests PROPERTY CXX_STANDARD 20)
