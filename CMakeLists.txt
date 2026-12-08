@@ -110,18 +110,10 @@ add_hlsl_shader(SDL_Game "${CMAKE_SOURCE_DIR}/shaders/pixel.hlsl" "main" "ps_6_0
 if(WIN32)
     add_custom_command(TARGET SDL_Game POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy_if_different
-            "C:/ALPHA/SDL/SDKs/SDL3-3.4.14/lib/x64/SDL3.dll"
-            "C:/ALPHA/SDL/SDKs/SDL3_image-3.4.6/lib/x64/SDL3_image.dll"
-            "C:/ALPHA/SDL/SDKs/SDL3_mixer-3.2.4/lib/x64/SDL3_mixer.dll"
-            $<TARGET_FILE_DIR:SDL_Game>
-        COMMENT "Copying SDL DLLs to output directory"
-    )
-    add_custom_command(TARGET SDL_Game POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different
             $<TARGET_RUNTIME_DLLS:SDL_Game>
             $<TARGET_FILE_DIR:SDL_Game>
         COMMAND_EXPAND_LISTS
-        COMMENT "Copying Assimp DLLs to output directory"
+        COMMENT "Copying SDL DLLs to output directory"
     )
 endif()
 
