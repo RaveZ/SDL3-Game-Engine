@@ -8,7 +8,6 @@ find_package(SDL3_mixer REQUIRED)
 # --- Assimp Setup via FetchContent ---
 include(FetchContent)
 
-# Turn off Assimp tools/tests to speed up the build
 set(ASSIMP_BUILD_TESTS OFF CACHE BOOL "" FORCE)
 set(ASSIMP_INSTALL OFF CACHE BOOL "" FORCE)
 set(ASSIMP_NO_EXPORT ON CACHE BOOL "" FORCE)
@@ -41,7 +40,7 @@ target_link_libraries(SDL_Game PRIVATE
     SDL3::SDL3 
     SDL3_image::SDL3_image 
     SDL3_mixer::SDL3_mixer
-    assimp::assimp # <--- Link Assimp here
+    assimp::assimp 
 )
 
 target_include_directories(SDL_Game PRIVATE "ext/")
@@ -82,13 +81,11 @@ if(NOT DXC_EXECUTABLE)
 endif()
 message(STATUS "Found DXC: ${DXC_EXECUTABLE}")
 
-# Function to compile HLSL to DXIL
 function(add_hlsl_shader TARGET_NAME SHADER_SOURCE ENTRY_POINT SHADER_MODEL)
     get_filename_component(SHADER_NAME ${SHADER_SOURCE} NAME_WE)
     set(OUTPUT_DIR "${CMAKE_CURRENT_BINARY_DIR}/shaders")
     set(OUTPUT_FILE "${OUTPUT_DIR}/${SHADER_NAME}.dxil")
 
-    # Ensure the output directory exists
     file(MAKE_DIRECTORY ${OUTPUT_DIR})
 
     add_custom_command(
@@ -102,8 +99,6 @@ function(add_hlsl_shader TARGET_NAME SHADER_SOURCE ENTRY_POINT SHADER_MODEL)
         COMMENT "Compiling Shader: ${SHADER_NAME} -> ${OUTPUT_FILE}"
         VERBATIM
     )
-
-    # Add the compiled shader as a dependency of your game
     add_custom_target(${TARGET_NAME}_${SHADER_NAME}_Shader DEPENDS ${OUTPUT_FILE})
     add_dependencies(${TARGET_NAME} ${TARGET_NAME}_${SHADER_NAME}_Shader)
 endfunction()
