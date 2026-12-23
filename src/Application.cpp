@@ -347,7 +347,7 @@ void Application::handleInput(float deltaTime)
             glm::vec3 aimPoint = cameraPos + cameraFront * 10000.0f;
             glm::vec3 bulletDirection = glm::normalize(aimPoint - bulletPosition);
 
-            bulletPhysics.velocity = bulletDirection * 200.f;
+            bulletPhysics.velocity = bulletDirection * 100.f;
 			bulletPhysics.useGravity = false;
 
             gCoordinator.AddComponent(bullet, bulletPhysics);
@@ -426,7 +426,7 @@ void Application::createMap()
     Entity floor = gCoordinator.CreateEntity();
 
     TransformComponent floorTransform(0.0f, -0.5f, 0.0f);
-    floorTransform.scale = glm::vec3(100.0f, 1.0f, 100.0f);
+    floorTransform.scale = glm::vec3(1000.0f, 1.0f, 1000.0f);
     gCoordinator.AddComponent(floor, CollisionComponent(glm::vec3(0.5f)));
 
     gCoordinator.AddComponent(floor, floorTransform);
