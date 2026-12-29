@@ -137,3 +137,11 @@ inline glm::vec3 LerpVec3(const glm::vec3& a, const glm::vec3& b, float t)
     return a + (b - a) * t;
 }
 
+inline float DotProduct(
+    const glm::vec3& a,
+    const glm::vec3& b)
+{
+    return (a.x * b.x) +
+        (a.y * b.y) +
+        (a.z * b.z);
+}
