@@ -17,6 +17,12 @@ struct Ray
     glm::vec3 origin;
     glm::vec3 direction;
 };
+struct Sphere
+{
+    glm::vec3 center;
+    float radius;
+};
+
 
 inline bool HasAABBIntersection(const SDL_FRect& a, const SDL_FRect& b)
 {
@@ -141,6 +147,38 @@ inline float Lerp(float a, float b, float t)
 inline glm::vec3 LerpVec3(const glm::vec3& a, const glm::vec3& b, float t)
 {
     return a + (b - a) * t;
+}
+
+inline Sphere GetSphere(
+    const TransformComponent& transform,
+    const CollisionComponent& collision)
+{
+    glm::vec3 center = transform.position + collision.offset;
+
+    glm::vec3 scale = glm::abs(transform.scale);
+
+    float maxScale = std::max(
+        scale.x,
+        std::max(scale.y, scale.z)
+    );
+
+    float radius = collision.halfSize.x * maxScale;
+
+    return {
+        center,
+        radius
+    };
+}
+
+inline bool CheckSphere(const Sphere& a, const Sphere& b)
+{
+    glm::vec3 difference = a.center - b.center;
+
+    float distanceSquared = glm::dot(difference, difference);
+
+    float radiusSum = a.radius + b.radius;
+
+    return distanceSquared <= radiusSum * radiusSum;
 }
 
 inline bool CheckRayAABB(
