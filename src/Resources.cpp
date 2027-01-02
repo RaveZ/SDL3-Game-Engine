@@ -32,7 +32,7 @@ void Resources::load(SDLState& state)
 	rifle.importRotationOffset = glm::vec3(90.0f, -180.0f, 90.0f);
 	state.renderer.LoadMeshToGPU(rifle);
 
-	enemy = MeshLoader::LoadModel("data/Mesh/Enemy/Devil.obj");
+	enemy = MeshLoader::LoadModel("data/Mesh/Enemy/Drone.obj");
 	enemy.importRotationOffset = glm::vec3(90.0f, 180.0f, 0.0f);
 	state.renderer.LoadMeshToGPU(enemy);
 
@@ -48,7 +48,7 @@ void Resources::load(SDLState& state)
 	whiteTexture = state.renderer.LoadTexture("data/Mesh/WhiteTexture.png");
 	greyTexture = state.renderer.LoadTexture("data/Mesh/GreyTexture.png");
 	redTexture = state.renderer.LoadTexture("data/Mesh/RedTexture.png");
-	enemyTexture = state.renderer.LoadTexture("data/Mesh/Enemy/Body_color_1.png");
+	enemyTexture = state.renderer.LoadTexture("data/Mesh/Enemy/drone_d.png");
 
 
 	//load audio

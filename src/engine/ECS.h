@@ -11,7 +11,7 @@
 #include <algorithm>
 
 using Entity = std::uint32_t;
-const Entity MAX_ENTITIES = 5000;
+const Entity MAX_ENTITIES = 20000;
 using ComponentType = std::uint8_t;
 const ComponentType MAX_COMPONENTS = 32;
 using Signature = std::bitset<MAX_COMPONENTS>;
@@ -107,6 +107,10 @@ public:
     Signature GetSignature(Entity entity) {
         return mSignatures[entity];
     }
+
+    uint32_t GetLivingEntityCount() const {
+        return mLivingEntityCount;
+	}
 };
 
 class ComponentManager {
@@ -273,6 +277,10 @@ public:
         auto signature = mEntityManager->GetSignature(entity);
         return signature.test(mComponentManager->GetComponentType<T>());
     }
+
+    uint32_t GetEntityCount() const {
+        return mEntityManager->GetLivingEntityCount();
+	}
 };
 
 inline Coordinator gCoordinator;

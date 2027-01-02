@@ -220,6 +220,12 @@ int Application::run()
 void Application::update(float deltaTime)
 {
 
+    std::string title =
+        "SDL Game | Entities: " +
+        std::to_string(gCoordinator.GetEntityCount());
+
+    SDL_SetWindowTitle(state.window, title.c_str());
+
     if (shootCooldown > 0.0f)
     {
         shootCooldown -= deltaTime;
@@ -486,7 +492,7 @@ void Application::spawnEnemies(float deltaTime)
             enemyRender.texture = res.enemyTexture;
             gCoordinator.AddComponent(enemy, enemyRender);
 
-			gCoordinator.AddComponent(enemy, CollisionComponent(glm::vec3(3.f)));
+			gCoordinator.AddComponent(enemy, CollisionComponent(glm::vec3(2.f)));
 
             PhysicsComponent enemyPhysics;
             enemyPhysics.useGravity = false;

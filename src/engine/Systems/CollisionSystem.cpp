@@ -191,6 +191,7 @@ void CollisionSystem::CollisionResponse(
             switch (tagB->tag)
             {
                 case EntityTag::Enemy:
+					genericResponse();
                     break;
 
                 default:

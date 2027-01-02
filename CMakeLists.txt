@@ -58,6 +58,7 @@ FetchContent_Declare(
     assimp
     GIT_REPOSITORY https://github.com/assimp/assimp.git
     GIT_TAG v5.3.1
+    GIT_SHALLOW TRUE
 )
 
 FetchContent_MakeAvailable(assimp)

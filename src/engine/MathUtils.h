@@ -12,6 +12,12 @@ struct AABB
     glm::vec3 max;
 };
 
+struct Ray
+{
+    glm::vec3 origin;
+    glm::vec3 direction;
+};
+
 inline bool HasAABBIntersection(const SDL_FRect& a, const SDL_FRect& b)
 {
     return (a.x < b.x + b.w && a.x + a.w > b.x &&
@@ -135,4 +141,46 @@ inline float Lerp(float a, float b, float t)
 inline glm::vec3 LerpVec3(const glm::vec3& a, const glm::vec3& b, float t)
 {
     return a + (b - a) * t;
+}
+
+inline bool CheckRayAABB(
+    const Ray& ray,
+    const AABB& box,
+    float& outDistance)
+{
+    float tMin = 0.0f;
+    float tMax = FLT_MAX;
+
+    for (int i = 0; i < 3; i++)
+    {
+        float origin = ray.origin[i];
+        float direction = ray.direction[i];
+
+        float min = box.min[i];
+        float max = box.max[i];
+
+        if (std::abs(direction) < 0.000001f)
+        {
+            if (origin < min || origin > max)
+                return false;
+        }
+        else
+        {
+            float t1 = (min - origin) / direction;
+            float t2 = (max - origin) / direction;
+
+            if (t1 > t2)
+                std::swap(t1, t2);
+
+            tMin = std::max(tMin, t1);
+            tMax = std::min(tMax, t2);
+
+            if (tMin > tMax)
+                return false;
+        }
+    }
+
+    outDistance = tMin;
+
+    return true;
 }

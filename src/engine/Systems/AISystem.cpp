@@ -24,22 +24,25 @@ void AISystem::Update(GameState& gs, float deltaTime, Entity player)
 
         float distance = glm::length(toPlayer);
 
-        if (distance > 0.1f) 
+        auto* physics = &gCoordinator.GetComponent<PhysicsComponent>(entity);
+        if (physics)
         {
-            float targetYaw = std::atan2(toPlayer.x, toPlayer.z);
+            if (distance > 1.5f)
+            {
+                float targetYaw = std::atan2(toPlayer.x, toPlayer.z);
 
-            transform.rotation.y = glm::degrees(targetYaw);
+                transform.rotation.y = glm::degrees(targetYaw);
 
                 glm::vec3 moveDir = glm::normalize(toPlayer);
 
-                auto* physics = &gCoordinator.GetComponent<PhysicsComponent>(entity);
-                if (physics)
-                {
-                    float enemySpeed = 2.0f;
-                    physics->velocity = moveDir * enemySpeed;
-
-                }
-            
+                float enemySpeed = 2.0f;
+                physics->velocity = moveDir * enemySpeed;
+            }
+            else
+            {
+				physics->velocity = glm::vec3(0.0f);
+            }
         }
+        
     }
 }
