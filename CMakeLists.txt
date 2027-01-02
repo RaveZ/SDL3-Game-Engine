@@ -1,12 +1,52 @@
 ﻿include(FetchContent)
 
 cmake_minimum_required(VERSION 3.20)
-project("SDL_Game" C CXX)
 
-find_package(SDL3 REQUIRED)
-find_package(SDL3_image REQUIRED)
-find_package(SDL3_mixer REQUIRED)
+project("SDL_Game" LANGUAGES C CXX)
 
+# ============================================================
+# SDL3
+# ============================================================
+
+set(SDL_SHARED ON CACHE BOOL "" FORCE)
+set(SDL_STATIC OFF CACHE BOOL "" FORCE)
+set(SDL_TESTS OFF CACHE BOOL "" FORCE)
+
+add_subdirectory(ext/SDL EXCLUDE_FROM_ALL)
+
+
+# ============================================================
+# SDL3_image
+# ============================================================
+
+set(SDLIMAGE_VENDORED ON CACHE BOOL "" FORCE)
+set(SDLIMAGE_SAMPLES OFF CACHE BOOL "" FORCE)
+set(SDLIMAGE_TESTS OFF CACHE BOOL "" FORCE)
+
+set(SDLIMAGE_PNG ON CACHE BOOL "" FORCE)
+set(SDLIMAGE_PNG_LIBPNG OFF CACHE BOOL "" FORCE)
+set(SDLIMAGE_JPG ON CACHE BOOL "" FORCE)
+set(SDLIMAGE_AVIF OFF CACHE BOOL "" FORCE)
+
+add_subdirectory(ext/SDL_image EXCLUDE_FROM_ALL)
+
+
+# ============================================================
+# SDL3_mixer
+# ============================================================
+
+set(SDLMIXER_VENDORED ON CACHE BOOL "" FORCE)
+set(SDLMIXER_EXAMPLES OFF CACHE BOOL "" FORCE)
+set(SDLMIXER_TESTS OFF CACHE BOOL "" FORCE)
+
+add_subdirectory(ext/SDL_mixer EXCLUDE_FROM_ALL)
+
+
+# ============================================================
+# Assimp
+# ============================================================
+
+include(FetchContent)
 
 set(ASSIMP_BUILD_TESTS OFF CACHE BOOL "" FORCE)
 set(ASSIMP_INSTALL OFF CACHE BOOL "" FORCE)
@@ -19,6 +59,7 @@ FetchContent_Declare(
     GIT_REPOSITORY https://github.com/assimp/assimp.git
     GIT_TAG v5.3.1
 )
+
 FetchContent_MakeAvailable(assimp)
 
 # --- Main Game ---

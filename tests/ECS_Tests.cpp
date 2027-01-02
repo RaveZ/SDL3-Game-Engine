@@ -47,7 +47,7 @@ TEST_CASE("ComponentArray stores and retrieves data", "[ecs]") {
     coord.RegisterComponent<TransformComponent>();
 
     Entity e = coord.CreateEntity();
-    coord.AddComponent(e, TransformComponent{ 10.0f, 20.0f });
+    coord.AddComponent(e, TransformComponent{ 10.0f, 20.0f, 0.0f});
 
     auto& transform = coord.GetComponent<TransformComponent>(e);
 
